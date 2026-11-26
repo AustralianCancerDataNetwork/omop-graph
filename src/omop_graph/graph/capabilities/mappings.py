@@ -8,7 +8,7 @@ from collections.abc import Generator, Iterable, Sequence
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
-from ...extensions.omop_alchemy import PredicateSubkind
+from ...extensions.relationship_classification import PredicateSubkind
 
 # Local Application Imports
 from .._streaming import stream

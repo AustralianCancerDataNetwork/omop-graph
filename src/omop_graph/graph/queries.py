@@ -48,7 +48,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.sql import ColumnElement, Select
 
-from ..extensions.omop_alchemy import HierarchyDirection
+from ..extensions.relationship_classification import HierarchyDirection
 from .model.counts import Grouping
 from .model.edges import EdgeFilter
 from .model.scope import ACTIVE_CONCEPTS, _apply_scope, limited
