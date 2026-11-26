@@ -48,7 +48,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.sql import ColumnElement, Select
 
-from ..extensions.omop_alchemy import HierarchyDirection, RelationshipMapping
+from ..extensions.omop_alchemy import HierarchyDirection
 from .model.counts import Grouping
 from .model.edges import EdgeFilter
 from .model.scope import ACTIVE_CONCEPTS, _apply_scope, limited
@@ -953,10 +953,4 @@ def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
         .where(Concept.concept_id.in_(concept_ids))
         .where(Concept_Ancestor.min_levels_of_separation > 0)
         .group_by(Concept.concept_id)
-    )
-
-
-def q_relationship_class(relationship_id: str) -> Select:
-    return select(RelationshipMapping.predicate_kind).where(
-        RelationshipMapping.relationship_id == relationship_id
     )
