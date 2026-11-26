@@ -11,13 +11,13 @@ from ...extensions.omop_alchemy import PredicateSubkind
 
 # Local Application Imports
 from .._streaming import stream
-from ..edges import (
+from ..model.edges import (
     MAPS_TO_RELATIONSHIP_ID,
     REPLACED_BY_RELATIONSHIP_ID,
     EdgeFilter,
     MappingStrength,
 )
-from ..nodes import (
+from ..model.nodes import (
     MappingCardinality,
     MappingView,
 )

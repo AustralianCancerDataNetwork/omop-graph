@@ -9,10 +9,10 @@ from collections.abc import Iterable
 from omop_alchemy.cdm.query import ConceptFilter
 
 from ...extensions.omop_alchemy import HierarchyDirection
-from ..edges import IS_A_FILTER, EdgeFilter
+from ..model.edges import IS_A_FILTER, EdgeFilter
+from ..model.scope import ACTIVE_CONCEPTS
+from ..model.similarity import ConceptSimilarity
 from ..queries import q_concept_count
-from ..scope import ACTIVE_CONCEPTS
-from ..structural_similarity import ConceptSimilarity
 from .hierarchy import HierarchyMixin
 
 
