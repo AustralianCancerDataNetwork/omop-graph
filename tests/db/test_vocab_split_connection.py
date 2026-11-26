@@ -47,9 +47,9 @@ from omop_graph.extensions.omop_alchemy import (
     RelationshipClass,
     RelationshipMapping,
 )
-from omop_graph.graph.edges import EdgeFilter
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.scope import STANDARD_CONCEPTS
+from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.db_dialect]
 

@@ -20,7 +20,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.db.session import cdm_session_factory, resolve_cdm_database
 from omop_graph.graph import KnowledgeGraph, KnowledgeGraphEmbeddingConfiguration
-from omop_graph.graph.scope import STANDARD_CONCEPTS
+from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.embeddings import OMOPEmbeddingProviderInterface
 from omop_graph.oaklib_interface.mapping_provider import OMOPMappingProviderInterface

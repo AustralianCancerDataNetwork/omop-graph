@@ -32,10 +32,10 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.extensions.omop_alchemy import PredicateKind, PredicateSubkind
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
-from omop_graph.graph.edges import EdgeFilter, MappingStrength
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.nodes import MappingCardinality
-from omop_graph.graph.scope import ACTIVE_CONCEPTS
+from omop_graph.graph.model.edges import EdgeFilter, MappingStrength
+from omop_graph.graph.model.nodes import MappingCardinality
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS
 
 
 @pytest.fixture(scope="module")
