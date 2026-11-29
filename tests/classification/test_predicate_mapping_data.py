@@ -47,6 +47,6 @@ def test_every_subkind_the_code_names_is_in_the_packaged_classification():
 
     named = {(subkind.kind.value, subkind.name) for subkind in Subkinds.named()}
 
-    assert len(named) == len(Subkinds.named()) == 6
+    assert len(named) == len(Subkinds.named()) == 7
     assert named <= packaged
     assert named <= used
