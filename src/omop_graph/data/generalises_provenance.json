@@ -1,6 +1,6 @@
 {
   "vocabulary_version": "v5.0 29-AUG-26",
-  "date": "2026-11-27",
+  "date": "2026-11-29",
   "settings": {
     "basis": "holders",
     "min_pairs": 30,
@@ -10,12 +10,12 @@
   "sample_edges": 1500,
   "sample_pairs": 15000,
   "sample_order": "storage order, no ordering",
-  "timeout_seconds": 120,
-  "measured": 506,
+  "timeout_seconds": 300,
+  "measured": 504,
   "proposals": {
-    "false": 408,
-    "true": 94,
-    "unmeasured": 4
+    "false": 404,
+    "true": 73,
+    "unmeasured": 27
   },
   "timed_out": [
     "Has time aspect",
@@ -61,13 +61,16 @@
     {
       "threshold": "max_reverse",
       "value": 0.1,
-      "changed": 7,
+      "changed": 10,
       "relationships": [
+        "Followed by",
+        "Has asso proc",
+        "Has causative agent",
         "Has due to",
         "Has inherent loc",
         "Has interprets",
+        "Has proc device",
         "Has proc site",
-        "Has relat context",
         "Has specimen morph",
         "Inheres in"
       ]
@@ -75,17 +78,13 @@
     {
       "threshold": "max_reverse",
       "value": 0.25,
-      "changed": 9,
+      "changed": 5,
       "relationships": [
         "Characterizes",
         "Has MoA",
         "Has asso finding",
-        "Has causative agent",
         "Has finding site",
-        "Has part of",
-        "Has specimen proc",
-        "Has specimen topo",
-        "Occurs after"
+        "Has specimen proc"
       ]
     }
   ],
@@ -100,13 +99,32 @@
     "Characterizes",
     "Has MoA",
     "Has active ing",
+    "Has causative agent",
     "Has finding site",
     "Has specimen topo",
-    "Has unit",
-    "Has variant",
-    "Occurs after",
-    "SNOMED - HOI",
-    "Subject of"
+    "Has variant"
   ],
-  "note": "overrides lists the flags that differ from the audit proposal after review. flags_changed_after_the_audit were set or cleared to follow it."
+  "flags_kept_true_with_unmeasurable_reverse": [
+    "Has Direction",
+    "Has PK",
+    "Has Scale",
+    "Has absorbability",
+    "Has access",
+    "Has admin method",
+    "Has conc denom unit",
+    "Has conc num unit",
+    "Has count of ing",
+    "Has denominator unit",
+    "Has metabolism",
+    "Has metabolites",
+    "Has numerator unit",
+    "Has proc duration",
+    "Has prod character",
+    "Has state of matter",
+    "Has transformation",
+    "Has unit of presen",
+    "Is sterile",
+    "Using finding method"
+  ],
+  "note": "overrides lists the flags that differ from the audit proposal after review. flags_changed_after_the_audit were set or cleared to follow it. flags_kept_true_with_unmeasurable_reverse lists the true flags whose reverse has no classification, too few pairs or no holders, so the audit neither supports nor contradicts them."
 }
