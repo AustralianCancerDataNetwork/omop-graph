@@ -90,7 +90,6 @@
     }
   ],
   "flags_changed_after_the_audit": [
-    "Has active ing",
     "Has approach",
     "Has asso morph",
     "Has dose form",
@@ -100,6 +99,7 @@
   "overrides": [
     "Characterizes",
     "Has MoA",
+    "Has active ing",
     "Has finding site",
     "Has specimen topo",
     "Has unit",
