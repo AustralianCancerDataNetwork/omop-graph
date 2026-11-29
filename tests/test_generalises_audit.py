@@ -136,8 +136,9 @@ DOES_NOT_INHERIT = audit.Measurement(pairs=100, holders=100, covered=5)
     ("forward", "reverse", "expected"),
     [
         (INHERITS, DOES_NOT_INHERIT, audit.Proposal.GENERALISES),
-        (INHERITS, None, audit.Proposal.GENERALISES),
-        (INHERITS, audit.Measurement(pairs=3, holders=3, covered=3), audit.Proposal.GENERALISES),
+        (INHERITS, None, audit.Proposal.UNMEASURED),
+        (INHERITS, audit.Measurement(pairs=3, holders=3, covered=3), audit.Proposal.UNMEASURED),
+        (INHERITS, audit.Measurement(pairs=100, holders=0, covered=0), audit.Proposal.UNMEASURED),
         (INHERITS, INHERITS, audit.Proposal.DOES_NOT),
         (DOES_NOT_INHERIT, DOES_NOT_INHERIT, audit.Proposal.DOES_NOT),
         (audit.Measurement(pairs=5, holders=5, covered=5), None, audit.Proposal.DOES_NOT),
@@ -146,7 +147,7 @@ DOES_NOT_INHERIT = audit.Measurement(pairs=100, holders=100, covered=5)
         (INHERITS, audit.TimedOut(), audit.Proposal.UNMEASURED),
     ],
 )
-def test_a_proposal_needs_inheritance_without_the_reverse_and_never_guesses_a_timeout(
+def test_a_proposal_needs_a_judgeable_reverse_and_never_guesses_a_timeout(
     forward, reverse, expected
 ):
     assert audit.propose(forward, reverse, SETTINGS) is expected

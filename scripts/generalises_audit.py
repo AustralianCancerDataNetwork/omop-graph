@@ -9,8 +9,8 @@ its children carry the parent's object and its reverse relationship does not.
 The proposal is printed next to the flag in ``predicate_mapping.csv``. It measures
 whether the data is consistent under inheritance, not whether the claim holds, so a
 proposal is a prompt for review and not a replacement for it. A relationship whose
-measurement or whose reverse's measurement timed out is reported as unmeasured, and its
-flag is left as it is.
+measurement or whose reverse's measurement timed out, or whose reverse cannot be judged,
+is reported as unmeasured, and its flag is left as it is.
 
 Run against the database of the active oa-configurator config, read-only::
 
@@ -297,21 +297,22 @@ def propose(
     Returns
     -------
     Proposal
-        UNMEASURED when either measurement timed out. GENERALISES when the children carry
-        the parent's object and the reverse does not. DOES_NOT when the data is too thin,
-        too mixed, or both sides inherit.
+        UNMEASURED when either measurement timed out, or when the children carry the
+        parent's object and the reverse has no classification, too few pairs or no holders.
+        GENERALISES when the children carry the parent's object and the reverse does not.
+        DOES_NOT when the data is too thin, too mixed, or both sides inherit.
     """
     if isinstance(forward, TimedOut) or isinstance(reverse, TimedOut):
         return Proposal.UNMEASURED
     share = forward.share(settings.basis)
     if forward.pairs < settings.min_pairs or share is None or share < settings.min_share:
         return Proposal.DOES_NOT
-    reverse_share = (
-        reverse.share(settings.basis) if reverse and reverse.pairs >= settings.min_pairs else None
-    )
-    if reverse_share is None or reverse_share <= settings.max_reverse:
-        return Proposal.GENERALISES
-    return Proposal.DOES_NOT
+    if reverse is None or reverse.pairs < settings.min_pairs:
+        return Proposal.UNMEASURED
+    reverse_share = reverse.share(settings.basis)
+    if reverse_share is None:
+        return Proposal.UNMEASURED
+    return Proposal.GENERALISES if reverse_share <= settings.max_reverse else Proposal.DOES_NOT
 
 
 def sensitivity(

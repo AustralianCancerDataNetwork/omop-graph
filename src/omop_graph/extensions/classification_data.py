@@ -25,6 +25,7 @@ NON_GENERALISING_SUBKINDS = frozenset(
         (PredicateKind.ASSOCIATION.value, subkind)
         for subkind in ("Mapping", "Administrative", "Contraindication", "Value mapping")
     }
+    | {(PredicateKind.HIERARCHY.value, "Categorical")}
 )
 
 

@@ -262,6 +262,7 @@ def test_the_generalises_column_is_read_and_defaults_to_false(tmp_path):
         ("Association", "Therapeutic", "", True),
         ("Hierarchy", "Taxonomic", "up", True),
         ("Hierarchy", "Taxonomic", "down", False),
+        ("Hierarchy", "Categorical", "up", False),
         ("Identity", "Exact equivalence", "", False),
         ("Metadata", "CDM version", "", False),
         ("Association", "Mapping", "", False),
