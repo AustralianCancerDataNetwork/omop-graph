@@ -5,8 +5,10 @@ from collections.abc import Iterator
 
 import pytest
 from fixtures.hierarchy_cdm import (
+    BEYOND,
     CANCER,
     DISEASE,
+    HIDDEN,
     IN_SCOPE,
     LUNG,
     LUNG_CANCER,
@@ -21,9 +23,7 @@ from fixtures.hierarchy_cdm import (
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
-from omop_graph.graph.scope import ALL_CONCEPTS
-from omop_graph.graph.structural_similarity import ICSource
+from omop_graph.graph.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
 
 
 @pytest.fixture(scope="module")
@@ -54,27 +54,36 @@ def test_common_descendants_are_below_both(kg) -> None:
 
 
 def test_the_scope_hides_concepts_but_the_walk_passes_through_them(kg) -> None:
-    scoped = kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=DEFAULT_CONCEPT_FILTER)
+    scoped = kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=STANDARD_CONCEPTS)
 
     assert OUTER_ROOT in scoped
-    assert OUTDATED not in scoped
-    assert OUTDATED in kg.common_ancestors(LUNG_CANCER, CANCER)
-    assert kg.common_ancestors(LUNG_CANCER, CANCER) == kg.common_ancestors(
-        LUNG_CANCER, CANCER, concept_filter=ALL_CONCEPTS
-    )
+    assert HIDDEN not in scoped
+    assert HIDDEN in kg.common_ancestors(LUNG_CANCER, CANCER)
+
+
+def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
+    everywhere = kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=ALL_CONCEPTS)
+
+    assert OUTDATED not in everywhere
+    assert BEYOND not in everywhere
 
 
 def test_jaccard_is_common_over_all_ancestors(kg) -> None:
     assert kg.jaccard_similarity(CANCER, SMOKING_RELATED) == pytest.approx(1 / 5)
     assert kg.jaccard_similarity(
-        CANCER, SMOKING_RELATED, concept_filter=DEFAULT_CONCEPT_FILTER
+        CANCER, SMOKING_RELATED, concept_filter=STANDARD_CONCEPTS
     ) == pytest.approx(1 / 4)
+    assert kg.jaccard_similarity(
+        CANCER, SMOKING_RELATED, concept_filter=ALL_CONCEPTS
+    ) == pytest.approx(1 / 5)
     assert kg.jaccard_similarity(LUNG_CANCER, LUNG) == 0.0
     assert kg.jaccard_similarity(CANCER, CANCER) == 1.0
 
 
 def test_information_content_falls_with_the_descendants(kg) -> None:
-    scores = kg.information_content([DISEASE, CANCER, LUNG_CANCER])
+    scores = kg.information_content(
+        [DISEASE, CANCER, LUNG_CANCER], concept_filter=STANDARD_CONCEPTS
+    )
 
     assert scores[DISEASE] == pytest.approx(-math.log2(4 / IN_SCOPE))
     assert scores[CANCER] == pytest.approx(-math.log2(2 / IN_SCOPE))
@@ -84,25 +93,35 @@ def test_information_content_falls_with_the_descendants(kg) -> None:
 
 def test_a_concept_outside_the_scope_has_no_information_content(kg) -> None:
     with pytest.raises(ValueError, match=rf"\[{SOURCE}\] are outside the concept_filter"):
-        kg.information_content([SOURCE])
+        kg.information_content([SOURCE], concept_filter=STANDARD_CONCEPTS)
+
+
+def test_a_non_standard_concept_has_information_content_among_the_active_concepts(kg) -> None:
+    assert kg.information_content([SOURCE])[SOURCE] == kg.information_content([ORPHAN])[ORPHAN]
+    assert kg.information_content([SOURCE])[SOURCE] > kg.information_content([DISEASE])[DISEASE]
 
 
 def test_a_pair_with_a_concept_outside_the_scope_is_refused_unless_it_is_standardised(kg) -> None:
     with pytest.raises(ValueError, match="outside the concept_filter"):
-        kg.pairwise_similarity(SOURCE, CANCER)
+        kg.pairwise_similarity(SOURCE, CANCER, concept_filter=STANDARD_CONCEPTS)
 
 
 def test_a_standardised_pair_scores_the_one_standard_concept_of_an_outside_concept(kg) -> None:
-    similarity = kg.pairwise_similarity(SOURCE, CANCER, standardise=True)
-    standard = kg.information_content([LUNG_CANCER])[LUNG_CANCER]
+    similarity = kg.pairwise_similarity(
+        SOURCE, CANCER, concept_filter=STANDARD_CONCEPTS, standardise=True
+    )
+    standard = kg.information_content([LUNG_CANCER], STANDARD_CONCEPTS)[LUNG_CANCER]
 
     assert similarity.information_content_a == standard
-    assert similarity.information_content_b == kg.information_content([CANCER])[CANCER]
+    assert (
+        similarity.information_content_b
+        == kg.information_content([CANCER], STANDARD_CONCEPTS)[CANCER]
+    )
 
 
 def test_a_concept_with_several_standard_concepts_has_the_union_of_their_lineages(kg) -> None:
     def lineage(concept_id: int) -> frozenset[int]:
-        return kg.closure([concept_id])[concept_id] | {concept_id}
+        return kg.closure([concept_id], concept_filter=ACTIVE_CONCEPTS)[concept_id] | {concept_id}
 
     union = lineage(LUNG_CANCER) | lineage(LUNG)
 
@@ -112,21 +131,35 @@ def test_a_concept_with_several_standard_concepts_has_the_union_of_their_lineage
     )
 
 
-def test_a_concept_with_several_standard_concepts_has_no_single_information_content(kg) -> None:
-    with pytest.raises(ValueError, match="several standard concepts"):
-        kg.pairwise_similarity(SOURCE_TWO, CANCER, standardise=True)
+def test_a_concept_below_several_standard_concepts_is_as_specific_as_what_is_below_all_of_them(
+    kg,
+) -> None:
+    similarity = kg.pairwise_similarity(SOURCE_TWO, CANCER, standardise=True)
+
+    assert similarity.information_content_a == kg.information_content([ORPHAN])[ORPHAN]
+    assert similarity.information_content_a >= kg.information_content([LUNG_CANCER])[LUNG_CANCER]
+    assert similarity.information_content_a >= kg.information_content([LUNG])[LUNG]
 
 
-def test_a_standardised_concept_without_a_standard_concept_cannot_be_scored(kg) -> None:
+def test_what_is_below_all_of_several_concepts_is_counted_with_the_concept_itself(kg) -> None:
+    total = kg._scope_size(ACTIVE_CONCEPTS)
+
+    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS) == (
+        pytest.approx(math.log2(total / 2))
+    )
+
+
+def test_a_standardised_concept_without_a_standard_concept_is_scored_as_itself(kg) -> None:
     with pytest.raises(ValueError, match="outside the concept_filter"):
-        kg.pairwise_similarity(ORPHAN, CANCER, standardise=True)
+        kg.pairwise_similarity(ORPHAN, CANCER, concept_filter=STANDARD_CONCEPTS, standardise=True)
+    assert kg.pairwise_similarity(ORPHAN, CANCER, standardise=True).common_ancestors == frozenset()
 
 
 def test_a_jaccard_of_a_concept_outside_a_given_scope_is_refused_unless_it_is_standardised(
     kg,
 ) -> None:
     with pytest.raises(ValueError, match="outside the concept_filter"):
-        kg.jaccard_similarity(SOURCE, CANCER, concept_filter=DEFAULT_CONCEPT_FILTER)
+        kg.jaccard_similarity(SOURCE, CANCER, concept_filter=STANDARD_CONCEPTS)
     assert kg.jaccard_similarity(SOURCE, CANCER) == 0.0
     assert kg.jaccard_similarity(SOURCE, CANCER, standardise=True) > 0
 
@@ -148,19 +181,12 @@ def test_the_information_content_is_the_same_when_read_again(kg) -> None:
     assert kg.information_content([DISEASE]) == kg.information_content([DISEASE])
 
 
-def test_the_counts_are_kept_for_each_scope_and_source(kg) -> None:
+def test_the_counts_are_kept_for_each_scope(kg) -> None:
     narrow = ConceptFilter(concept_ids=(DISEASE, CANCER))
     broad = kg.information_content([DISEASE])[DISEASE]
 
     assert kg.information_content([DISEASE], concept_filter=narrow)[DISEASE] == 0.0
     assert kg.information_content([DISEASE])[DISEASE] == broad
-    assert kg.information_content([DISEASE], ICSource.CONCEPT_ANCESTOR)[DISEASE] != broad
-
-
-def test_the_concept_ancestor_table_can_count_the_descendants(kg) -> None:
-    scores = kg.information_content([DISEASE], ICSource.CONCEPT_ANCESTOR)
-
-    assert scores[DISEASE] == pytest.approx(-math.log2(2 / IN_SCOPE))
 
 
 def test_no_concepts_have_no_information_content(kg) -> None:
@@ -168,7 +194,7 @@ def test_no_concepts_have_no_information_content(kg) -> None:
 
 
 def test_pairwise_similarity_scores_through_the_most_recent_ancestor(kg) -> None:
-    similarity = kg.pairwise_similarity(LUNG_CANCER, CANCER)
+    similarity = kg.pairwise_similarity(LUNG_CANCER, CANCER, STANDARD_CONCEPTS)
     ancestor_ic = -math.log2(2 / IN_SCOPE)
 
     assert similarity.common_ancestors == {CANCER, DISEASE, OUTER_ROOT}

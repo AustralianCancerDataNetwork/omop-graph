@@ -58,7 +58,8 @@ class EdgeFilter:
         selects all. The knowledge graph rejects a subkind that no relationship is
         classified under, listing the valid ones.
     active_only : bool
-        If True, only edges that are not deprecated (``invalid_reason`` is unset).
+        If True, only edges that are not deprecated (``invalid_reason`` is unset). A
+        closure then also follows an edge only between two active concepts.
     on : date, optional
         Only edges whose validity period covers this date. Independent of
         ``active_only``: set ``active_only=False`` to include edges deprecated since.

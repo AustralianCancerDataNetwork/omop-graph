@@ -78,8 +78,8 @@ How the entailment is implemented:
 
 * oaklib has largely subsumed `RelationGraphInterface` into `BasicOntologyInterface`, so the entailment is implemented on `OMOPBasicOntologyInterface` as `relationships(include_entailed=True)`. The `RelationGraphInterface` methods wrap it.
 * oaklib applies this to every relationship. The adapter applies it only to those that generalise. The other relation graph rules have nothing to act on here, since OMOP has no relationship hierarchy, declares no transitive relationships and stores both directions of each.
-* Only `Is a` is followed, not the other ancestry in `concept_ancestor` such as ATC or SPL classes.
-* Only concepts within the adapter's `concept_filter` are reported as entailed objects, and for incoming relationships as entailed subjects, though the walk passes through the others.
+* Only `Is a` between active concepts is followed, not the other ancestry in `concept_ancestor` such as ATC or SPL classes, which `kg.ohdsi_ancestry` reads.
+* Only concepts within the adapter's `concept_filter` are reported as entailed objects, and for incoming relationships as entailed subjects, though the walk passes through the other active concepts.
 * For a concept near the top of a hierarchy the incoming direction returns very many relationships, since each subtype below it is a subject.
 
 ### Walking the hierarchy
@@ -90,7 +90,8 @@ adapter.ancestors("OMOP:258369", reflexive=False)
 adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20finding%20site"])
 ```
 
-* `ancestors` and `descendants` report only concepts within the adapter's `concept_filter`, though the walk passes through the others. `ancestor_graph` and `descendant_graph` keep every concept on the walk so the graph stays connected.
+* `ancestors` and `descendants` report only concepts within the adapter's `concept_filter`, though the walk passes through the other active concepts. `ancestor_graph` and `descendant_graph` keep every concept on the walk so the graph stays connected.
+* A walk follows only edges between active concepts, as OHDSI does when it builds `concept_ancestor`. A deprecated concept has no `ancestors` or `descendants` of its own and is never on a walk, so look up its replacement first or use `standardise=True`.
 * A non-standard concept is outside the adapter's concepts, so its `ancestors` are empty with `reflexive=False`. With `OMOPAlchemyImplementation(standardise=True)` it stands in for the standard concepts it maps to, which can be several: its walks include those concepts and their ancestors, and its entailed relationships are theirs that generalise, reported for the concept itself. Mappings and lineage of the standard concepts are not lent to it, and `standardise` applies likewise to the similarity methods, while `hierarchical_parents` stays literal. This is off by default because the result holds concepts that no stored edge connects to the concept.
 * `hierarchical_parents` is one `Is a` step and `ancestors` follows `Is a` to the top, so the parents are always among the ancestors. The level 1 ancestors of `concept_ancestor`, which hold classification and cohort ancestry too, are `kg.parents`. The children of a concept are `relationships(objects=[...], predicates=["rdfs:subClassOf"])`.
 * `paths` finds shortest paths only, and `shortest=False` raises `OMOPUnsupportedError`.
@@ -117,7 +118,7 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 * `get_transitive_mappings_by_curie` follows exact equivalence from a non-standard concept to the standard concepts it maps to, as `skos:exactMatch` when one to one and `skos:closeMatch` otherwise, and a standard concept has none. OMOP maps many concepts to one and stores each mapping in both directions, so following them both ways would join every concept that shares a target, and the result would be most of a vocabulary. `get_mapping_clusters` is unsupported since it would load about 20 million mappings.
 
 ### Similarity and embeddings
-The similarity methods wrap [the graph's](../graph/kg.md#structural-similarity), and follow `rdfs:subClassOf` only, so a `predicates` argument must be empty or name it. Information content is computed from the hierarchy, so scores cannot be loaded or set. The `information_content_source` argument of `OMOPAlchemyImplementation` can be set to `ICSource.CONCEPT_ANCESTOR` for bulk scores.
+The similarity methods wrap [the graph's](../graph/kg.md#structural-similarity), and follow `rdfs:subClassOf` only, so a `predicates` argument must be empty or name it. Information content is computed from the hierarchy, so scores cannot be loaded or set.
 
 * `embedding_models()` lists the oaklib `closure` and `closure_ic` models, built from the ancestry, and the model of the graph's embedding configuration when it has one. That stored model is `default_embedding_model`, and otherwise the default is oaklib's `closure` model.
 * The stored model serves `entity_embeddings`, `embedding_similarity` and the nearest searches through the vector index of `omop-emb`. Embedding a text, and so `nearest_entities_to_text`, needs `write=True`, and raises `EmbeddingWriterRequiredError` otherwise.

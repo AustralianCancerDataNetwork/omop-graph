@@ -19,7 +19,7 @@ from datetime import date
 from enum import Enum, StrEnum, unique
 from html import escape
 from itertools import chain
-from typing import Self
+from typing import NamedTuple, Self
 
 from omop_alchemy.cdm.model import normalised_flag
 from sqlalchemy import Row
@@ -523,6 +523,22 @@ class LabelMatchGroupView:
           </table>
         </div>
         """
+
+
+class AncestryLevels(NamedTuple):
+    """
+    The levels of separation between two concepts in the ``concept_ancestor`` table.
+
+    Parameters
+    ----------
+    min_levels : int
+        The fewest levels of separation, counting only the hierarchical relationships.
+    max_levels : int
+        The most levels of separation, counting only the hierarchical relationships.
+    """
+
+    min_levels: int
+    max_levels: int
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,7 @@ from ..edges import (
 )
 from ..nodes import (
     AncestorMatch,
+    AncestryLevels,
 )
 from ..queries import (
     q_children,
@@ -27,11 +28,12 @@ from ..queries import (
     q_concept_potential_ancestor,
     q_concept_potential_ancestors_batch,
     q_entities,
+    q_ohdsi_ancestry,
     q_parents,
 )
 
 # Local Application Imports
-from ..scope import restricted_to_ids
+from ..scope import ACTIVE_CONCEPTS, restricted_to_ids
 from .concepts import ConceptsMixin
 from .edges import EdgesMixin
 
@@ -68,9 +70,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         concept_id : int
             The concept.
         isa_only : bool
-            If True, the parents are the targets of its active ``Is a`` edges. Otherwise
-            they are its level 1 ancestors in the ``concept_ancestor`` table, which hold
-            classification and cohort ancestry besides ``Is a``.
+            If True, the parents are the targets of its active ``Is a`` edges that end at
+            an active concept, none if the concept itself is not active, as in
+            :meth:`closure`. Otherwise they are its level 1 ancestors in the
+            ``concept_ancestor`` table, which hold classification and cohort ancestry
+            besides ``Is a``.
 
         Returns
         -------
@@ -78,10 +82,12 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The parent concept ids.
         """
         if isa_only:
-            return tuple(
+            parents = tuple(
                 edge.object_id
                 for edge in self.edges(concept_id, direction="out", edge_filter=IS_A_FILTER)
             )
+            active = self._within({concept_id, *parents}, ACTIVE_CONCEPTS)
+            return tuple(parent for parent in parents if concept_id in active and parent in active)
         with self.session_factory() as session:
             parents = tuple(session.execute(q_parents(concept_id)).scalars())
         return parents
@@ -119,6 +125,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         (``concept_ancestor``) holds no cohort, therapeutic or composition ancestry. Other
         edge filters give the closure over other relationships, which can be very large.
 
+        With the default ``active_only`` an edge is followed only between two active
+        concepts, as in the ``concept_ancestor`` table. A concept that is not active
+        reaches nothing, and is neither reached nor walked through. Standardise it to
+        reach what its replacement reaches.
+
         Parameters
         ----------
         concept_ids : Iterable[int]
@@ -129,8 +140,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         edge_filter : EdgeFilter
             The edges to follow. Relationships without a classification are not followed.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. The walk still passes through the others,
-            so a concept above an excluded one is still reached. It is a scope, so it
+            Report only the concepts it selects. The walk still passes through the other
+            active concepts, so a concept above an excluded one is still reached. It is a scope, so it
             must not set ``limit``.
         standardise : bool
             If True, a non-standard concept stands in for each standard concept it maps to,
@@ -194,6 +205,62 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             in_scope = self._within(set().union(*reached.values()), concept_filter)
             reached = {concept_id: others & in_scope for concept_id, others in reached.items()}
         return {concept_id: frozenset(others) for concept_id, others in reached.items()}
+
+    def ohdsi_ancestry(
+        self,
+        concept_ids: Iterable[int],
+        direction: HierarchyDirection = HierarchyDirection.UP,
+        concept_filter: ConceptFilter | None = None,
+    ) -> dict[int, dict[int, AncestryLevels]]:
+        """
+        Read the ancestors or descendants of each concept from the ``concept_ancestor`` table.
+
+        This is the ancestry OHDSI builds, which is wider than :meth:`closure`. Besides
+        ``Is a`` it follows every relationship flagged as defining ancestry, such as the
+        drug product structure, the ATC classes of drugs and the therapeutic links, and it
+        never passes through a concept that is not active. Its ancestors are standard or
+        classification concepts and its descendants are standard. A non-standard concept has
+        no rows, so standardise it first. It reads the table in one query per batch, which
+        is much faster than :meth:`closure` for broad concepts.
+
+        Parameters
+        ----------
+        concept_ids : Iterable[int]
+            Concepts to start from.
+        direction : HierarchyDirection
+            ``UP`` reads ancestors and ``DOWN`` descendants.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects. It is a scope, so it must not set ``limit``.
+
+        Returns
+        -------
+        dict[int, dict[int, AncestryLevels]]
+            Every requested concept mapped to the concepts it reaches, each with the fewest
+            and most levels of separation. A concept never reaches itself.
+
+        Raises
+        ------
+        UnknownConceptError
+            If a requested concept does not exist.
+        """
+        starts = tuple(dict.fromkeys(concept_ids))
+        self.require_concepts(starts)
+        reached: dict[int, dict[int, AncestryLevels]] = {concept_id: {} for concept_id in starts}
+        with self.session_factory() as session:
+            for batch in self.batches(starts):
+                for origin, other, fewest, most in session.execute(
+                    q_ohdsi_ancestry(batch, direction)
+                ):
+                    reached[origin][other] = AncestryLevels(fewest, most)
+        if concept_filter is not None:
+            in_scope = self._within(
+                {other for found in reached.values() for other in found}, concept_filter
+            )
+            reached = {
+                concept_id: {other: levels for other, levels in found.items() if other in in_scope}
+                for concept_id, found in reached.items()
+            }
+        return reached
 
     def standardise(
         self, concept_ids: Iterable[int], edge_filter: EdgeFilter = IDENTITY_FILTER

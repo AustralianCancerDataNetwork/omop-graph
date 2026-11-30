@@ -3,18 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
-
-
-class ICSource(Enum):
-    """Where the descendants of a concept are counted for its information content."""
-
-    IS_A = "is_a"
-    """Walk the strict ``Is a`` hierarchy within the scope. Exact, and costly for broad concepts."""
-
-    CONCEPT_ANCESTOR = "concept_ancestor"
-    """Read the precomputed ``concept_ancestor`` table. Fast in bulk, but it also holds
-    classification and cohort ancestry, and ignores the scope."""
 
 
 @dataclass(frozen=True, slots=True)

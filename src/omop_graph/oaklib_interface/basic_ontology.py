@@ -36,9 +36,7 @@ from omop_graph.graph.edges import (
 )
 from omop_graph.graph.language import OMOPLanguage
 from omop_graph.graph.nodes import ConceptView, Standardness
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
-from omop_graph.graph.scope import every_concept, narrowed_to_vocabularies
-from omop_graph.graph.structural_similarity import ICSource
+from omop_graph.graph.scope import STANDARD_CONCEPTS, every_concept, narrowed_to_vocabularies
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
 from omop_graph.oaklib_interface.unsupported import (
@@ -70,10 +68,6 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         concepts and their ancestors, and its entailed relationships are theirs, reported
         for the concept itself. Off by default, since the result then holds concepts that
         no stored edge connects to the concept.
-    information_content_source : ICSource
-        Where the descendants of the information content are counted. ``ICSource.IS_A``
-        counts the strict hierarchy, and ``ICSource.CONCEPT_ANCESTOR`` the precomputed
-        table, which is faster in bulk.
 
     Raises
     ------
@@ -85,9 +79,8 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         self,
         *args,
         kg: KnowledgeGraph,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
-        information_content_source: ICSource = ICSource.IS_A,
         **kwargs,
     ):
         if concept_filter.limit is not None or concept_filter.concept_ids is not None:
@@ -95,7 +88,6 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         super().__init__(*args, kg=kg, **kwargs)
         self.concept_filter = concept_filter
         self.standardise = standardise
-        self.information_content_source = information_content_source
 
     @cached_property
     def predicates_by_curie(self) -> dict[PRED_CURIE, Predicate]:

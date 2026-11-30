@@ -10,8 +10,9 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from ...extensions.omop_alchemy import HierarchyDirection
 from ..edges import IS_A_FILTER, EdgeFilter
-from ..queries import DEFAULT_CONCEPT_FILTER, q_concept_count, q_concept_num_descendants
-from ..structural_similarity import ConceptSimilarity, ICSource
+from ..queries import q_concept_count
+from ..scope import ACTIVE_CONCEPTS
+from ..structural_similarity import ConceptSimilarity
 from .hierarchy import HierarchyMixin
 
 
@@ -28,8 +29,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
     """
 
     @functools.cached_property
-    def _descendant_counts(self) -> dict[tuple[ICSource, ConceptFilter, int], int]:
-        """The descendants counted for each concept, by source and scope, kept for this graph."""
+    def _descendant_counts(self) -> dict[tuple[ConceptFilter, int], int]:
+        """The descendants counted for each concept, by scope, kept for this graph."""
         return {}
 
     @functools.cached_property
@@ -89,7 +90,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter | None = None,
+        concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -104,7 +105,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. All concepts by default.
+            Report only the concepts it selects. The active concepts by default, and None
+            selects every concept.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -129,7 +131,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter | None = None,
+        concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -144,7 +146,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. All concepts by default.
+            Report only the concepts it selects. The active concepts by default, and None
+            selects every concept.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -169,7 +172,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter | None = None,
+        concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -186,7 +189,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. All concepts by default.
+            Report only the concepts it selects. The active concepts by default, and None
+            selects every concept.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -220,7 +224,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter | None = None,
+        concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> float:
         """
@@ -235,7 +239,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. All concepts by default.
+            Report only the concepts it selects. The active concepts by default, and None
+            selects every concept.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -264,23 +269,20 @@ class StructuralSimilarityMixin(HierarchyMixin):
     def information_content(
         self,
         concept_ids: Iterable[int],
-        source: ICSource = ICSource.IS_A,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
     ) -> dict[int, float]:
         """
         Return the information content of each concept, ``log2(concepts / descendants)``.
 
-        The descendants include the concept itself. Both the descendants and the concepts
-        are those in ``concept_filter``, so the top of a hierarchy is near zero and a leaf
-        is high. Counts are cached for the lifetime of the graph.
+        The descendants include the concept itself and are found through the strict
+        ``Is a`` hierarchy. Both the descendants and the concepts are those in
+        ``concept_filter``, so the top of a hierarchy is near zero and a leaf is high.
+        Counts are cached for the lifetime of the graph.
 
         Parameters
         ----------
         concept_ids : Iterable[int]
             Concepts to score.
-        source : ICSource
-            Where the descendants are counted. With ``CONCEPT_ANCESTOR`` the scope only sets
-            the number of concepts.
         concept_filter : ConceptFilter
             The concepts that count, as descendants and in total.
 
@@ -294,37 +296,26 @@ class StructuralSimilarityMixin(HierarchyMixin):
         UnknownConceptError
             If a requested concept does not exist.
         ValueError
-            If a requested concept is outside ``concept_filter``, if it selects no concept,
-            or if it selects fewer concepts than the descendants counted for one concept,
-            as when ``CONCEPT_ANCESTOR`` is used with a scope narrower than the table.
+            If a requested concept is outside ``concept_filter`` or it selects no concept.
         """
         ids = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(ids)
-        return self._information_content(ids, source, concept_filter)
+        return self._information_content(ids, concept_filter)
 
     def _information_content(
-        self,
-        ids: tuple[int, ...],
-        source: ICSource,
-        concept_filter: ConceptFilter,
+        self, ids: tuple[int, ...], concept_filter: ConceptFilter
     ) -> dict[int, float]:
         """Score concepts that exist, as :meth:`information_content` does."""
-        total = self._scope_size(concept_filter)
-        if not total:
-            raise ValueError("The concept_filter selects no concept, so there is nothing to count.")
+        total = self._scope_total(concept_filter)
         self._require_in_scope(ids, concept_filter)
-        counts = self._count_descendants(ids, source, concept_filter)
-        if too_many := [concept_id for concept_id in ids if counts[concept_id] > total]:
-            raise ValueError(
-                f"The descendants counted for {too_many[:3]} outnumber the {total} concepts the "
-                f"concept_filter selects. Widen the concept_filter"
-                + (
-                    "."
-                    if source is ICSource.IS_A
-                    else ", or count the descendants within it with ICSource.IS_A."
-                )
-            )
+        counts = self._count_descendants(ids, concept_filter)
         return {concept_id: math.log2(total / counts[concept_id]) for concept_id in ids}
+
+    def _scope_total(self, concept_filter: ConceptFilter) -> int:
+        """The number of concepts concept_filter selects, which must be at least one."""
+        if not (total := self._scope_size(concept_filter)):
+            raise ValueError("The concept_filter selects no concept, so there is nothing to count.")
+        return total
 
     def _scope_size(self, concept_filter: ConceptFilter) -> int:
         """The number of concepts ``concept_filter`` selects."""
@@ -336,29 +327,20 @@ class StructuralSimilarityMixin(HierarchyMixin):
         return self._scope_sizes[concept_filter]
 
     def _count_descendants(
-        self, concept_ids: tuple[int, ...], source: ICSource, concept_filter: ConceptFilter
+        self, concept_ids: tuple[int, ...], concept_filter: ConceptFilter
     ) -> dict[int, int]:
         """Count each concept and its descendants, reading the ones not cached."""
         missing = tuple(
             concept_id
             for concept_id in concept_ids
-            if (source, concept_filter, concept_id) not in self._descendant_counts
+            if (concept_filter, concept_id) not in self._descendant_counts
         )
-        if missing and source is ICSource.IS_A:
+        if missing:
             below = self._closure(missing, HierarchyDirection.DOWN, IS_A_FILTER, concept_filter)
-            counts = {concept_id: len(others) + 1 for concept_id, others in below.items()}
-        elif missing:
-            counts = {concept_id: 1 for concept_id in missing}
-            with self.session_factory() as session:
-                for batch in self.batches(missing):
-                    for row in session.execute(q_concept_num_descendants(batch)):
-                        counts[row.concept_id] += row.num_descendants
-        else:
-            counts = {}
-        for concept_id, count in counts.items():
-            self._descendant_counts[(source, concept_filter, concept_id)] = count
+            for concept_id, others in below.items():
+                self._descendant_counts[(concept_filter, concept_id)] = len(others) + 1
         return {
-            concept_id: self._descendant_counts[(source, concept_filter, concept_id)]
+            concept_id: self._descendant_counts[(concept_filter, concept_id)]
             for concept_id in concept_ids
         }
 
@@ -370,28 +352,48 @@ class StructuralSimilarityMixin(HierarchyMixin):
                 f"scored. Ask for a concept the scope selects, or widen the scope."
             )
 
-    def _scored_concepts(
+    def _standing_information_content(
         self, concept_ids: tuple[int, ...], concept_filter: ConceptFilter, standardise: bool
-    ) -> dict[int, int]:
+    ) -> dict[int, float]:
         """
-        The concept whose information content scores each concept, the concept itself.
+        The information content of each concept, or with standardise of what replaces it.
 
-        With standardise, a concept outside concept_filter is scored by the one standard
-        concept it maps to. One that maps to several raises, see :meth:`standard_concept`.
+        A concept with one standard concept has that concept's score. One with several is
+        below each of them, so what is below it is what is below all of them, and itself.
         """
-        scored = {concept_id: concept_id for concept_id in concept_ids}
-        if standardise:
-            outside = tuple(set(concept_ids) - self._within(concept_ids, concept_filter))
-            for concept_id, standard in self._standard_concept(outside).items():
-                scored[concept_id] = concept_id if standard is None else standard
-        return scored
+        if not standardise:
+            return self._information_content(concept_ids, concept_filter)
+        members = {
+            concept_id: group[1:] or group
+            for concept_id, group in self._stands_in(concept_ids).items()
+        }
+        single = self._information_content(
+            tuple({group[0] for group in members.values() if len(group) == 1}), concept_filter
+        )
+        return {
+            concept_id: single[group[0]]
+            if len(group) == 1
+            else self._combined_information_content(group, concept_filter)
+            for concept_id, group in members.items()
+        }
+
+    def _combined_information_content(
+        self, concept_ids: tuple[int, ...], concept_filter: ConceptFilter
+    ) -> float:
+        """Score a concept that is below every one of concept_ids, and counts itself."""
+        total = self._scope_total(concept_filter)
+        self._require_in_scope(concept_ids, concept_filter)
+        below = self._closure(concept_ids, HierarchyDirection.DOWN, IS_A_FILTER, concept_filter)
+        shared = frozenset.intersection(
+            *(below[concept_id] | {concept_id} for concept_id in concept_ids)
+        )
+        return max(0.0, math.log2(total / (len(shared) + 1)))
 
     def pairwise_similarity(
         self,
         concept_a: int,
         concept_b: int,
-        source: ICSource = ICSource.IS_A,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> ConceptSimilarity:
         """
@@ -406,15 +408,12 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The first concept.
         concept_b : int
             The second concept.
-        source : ICSource
-            Where descendants are counted for the information content.
         concept_filter : ConceptFilter
             The concepts that are reported and counted.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
-            and its ancestors are the union of theirs, see :meth:`standardise`. A concept
-            outside ``concept_filter`` has its information content read from its standard
-            concept, so it must map to exactly one.
+            see :meth:`standardise`. Its ancestors are the union of theirs, and what is below
+            it is what is below all of them, which gives its information content.
 
         Returns
         -------
@@ -426,19 +425,18 @@ class StructuralSimilarityMixin(HierarchyMixin):
         UnknownConceptError
             If either concept does not exist.
         ValueError
-            If a concept is outside ``concept_filter`` and ``standardise`` is False, or if
-            ``standardise`` is True and a concept outside ``concept_filter`` maps to
-            several standard concepts. Otherwise see :meth:`information_content`.
+            If a concept, or with ``standardise`` a standard concept it maps to, is outside
+            ``concept_filter``. Otherwise see :meth:`information_content`.
         """
         lineage = self._pair_lineage(
             concept_a, concept_b, HierarchyDirection.UP, IS_A_FILTER, concept_filter, standardise
         )
         common = lineage[concept_a] & lineage[concept_b]
         recent = self._most_recent(common, IS_A_FILTER, concept_filter)
-        scored = self._scored_concepts((concept_a, concept_b), concept_filter, standardise)
-        scores = self._information_content(
-            tuple({*scored.values(), *recent}), source, concept_filter
+        own = self._standing_information_content(
+            (concept_a, concept_b), concept_filter, standardise
         )
+        scores = self._information_content(tuple(recent), concept_filter)
         best = max(sorted(recent), key=lambda concept_id: scores[concept_id], default=None)
         ancestor_ic = scores[best] if best is not None else 0.0
         jaccard = len(common) / len(lineage[concept_a] | lineage[concept_b])
@@ -450,7 +448,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
             jaccard=jaccard,
             ancestor_id=best,
             ancestor_information_content=ancestor_ic,
-            information_content_a=scores[scored[concept_a]],
-            information_content_b=scores[scored[concept_b]],
+            information_content_a=own[concept_a],
+            information_content_b=own[concept_b],
             phenodigm=math.sqrt(jaccard * ancestor_ic) if jaccard and ancestor_ic else 0.0,
         )

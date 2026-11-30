@@ -51,7 +51,7 @@ from sqlalchemy.sql import ColumnElement, CompoundSelect, Select
 
 from ..extensions.omop_alchemy import HierarchyDirection, RelationshipMapping
 from .edges import EdgeFilter
-from .scope import _apply_scope, limited
+from .scope import ACTIVE_CONCEPTS, _apply_scope, limited
 from .statistics import Grouping
 
 
@@ -490,6 +490,40 @@ def q_ancestors(concept_id: int) -> Select:
     )
 
 
+def _between_active_concepts(
+    stmt: Select, edge_filter: EdgeFilter, *ends: InstrumentedAttribute
+) -> Select:
+    """Keep the rows whose concept at each of ends is active, if edge_filter wants active edges."""
+    if not edge_filter.active_only:
+        return stmt
+    for end in ends:
+        concept = aliased(Concept)
+        stmt = stmt.join(concept, concept.concept_id == end).where(
+            normalised_flag_expr(concept.invalid_reason).is_(None)
+        )
+    return stmt
+
+
+def q_ohdsi_ancestry(concept_ids: tuple[int, ...], direction: HierarchyDirection) -> Select:
+    """
+    Query the ``concept_ancestor`` rows of each concept as (origin, other, min, max levels).
+
+    ``UP`` reads the ancestors of each concept and ``DOWN`` its descendants. A concept's
+    row to itself is left out.
+    """
+    near, far = (
+        (Concept_Ancestor.descendant_concept_id, Concept_Ancestor.ancestor_concept_id)
+        if direction is HierarchyDirection.UP
+        else (Concept_Ancestor.ancestor_concept_id, Concept_Ancestor.descendant_concept_id)
+    )
+    return select(
+        near.label("origin"),
+        far.label("other"),
+        Concept_Ancestor.min_levels_of_separation,
+        Concept_Ancestor.max_levels_of_separation,
+    ).where(near.in_(concept_ids), near != far)
+
+
 def q_closure(
     concept_ids: tuple[int, ...], direction: HierarchyDirection, edge_filter: EdgeFilter
 ) -> Select:
@@ -499,23 +533,34 @@ def q_closure(
     Follows the selected edges repeatedly from each concept. ``UP`` goes from the subject of
     an edge to its object, as from a concept to its ``Is a`` ancestors, and ``DOWN`` the
     other way. A concept is never reached from itself. Its kind and subkind fields are
-    ignored, see :func:`_filter_concept_relationships`.
+    ignored, see :func:`_filter_concept_relationships`. If edge_filter selects active edges
+    only, an edge is followed only between two active concepts, so a concept that is not
+    active is neither reached nor walked through, and reaches nothing itself.
     """
     near, far = (
         (Concept_Relationship.concept_id_1, Concept_Relationship.concept_id_2)
         if direction is HierarchyDirection.UP
         else (Concept_Relationship.concept_id_2, Concept_Relationship.concept_id_1)
     )
-    seed = _filter_concept_relationships(
-        select(near.label("origin"), far.label("reached")).where(near.in_(concept_ids)),
+    seed = _between_active_concepts(
+        _filter_concept_relationships(
+            select(near.label("origin"), far.label("reached")).where(near.in_(concept_ids)),
+            edge_filter,
+        ),
         edge_filter,
+        near,
+        far,
     )
     closure = seed.cte("closure", recursive=True)
-    step = _filter_concept_relationships(
-        select(closure.c.origin, far)
-        .select_from(closure)
-        .join(Concept_Relationship, near == closure.c.reached),
+    step = _between_active_concepts(
+        _filter_concept_relationships(
+            select(closure.c.origin, far)
+            .select_from(closure)
+            .join(Concept_Relationship, near == closure.c.reached),
+            edge_filter,
+        ),
         edge_filter,
+        far,
     )
     closure = closure.union(step)
     return select(closure.c.origin, closure.c.reached).where(closure.c.origin != closure.c.reached)
@@ -599,25 +644,17 @@ def q_mappings(
     )
 
 
-DEFAULT_CONCEPT_FILTER = ConceptFilter(
-    require_standard=True, include_classification=True, require_active=True
-)
-"""Concepts the graph enumerators list by default: active, standard or classification."""
-
-
-def q_entities(
-    concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER, limit: int | None = None
-) -> Select:
+def q_entities(concept_filter: ConceptFilter = ACTIVE_CONCEPTS, limit: int | None = None) -> Select:
     """Query the ids of the concepts concept_filter selects, the lowest ``limit`` of them if set."""
     return limited(_apply_scope(select(Concept.concept_id), concept_filter), limit)
 
 
-def q_concept_count(concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER) -> Select:
+def q_concept_count(concept_filter: ConceptFilter = ACTIVE_CONCEPTS) -> Select:
     """Count the concepts concept_filter selects."""
     return select(func.count()).select_from(q_entities(concept_filter).subquery())
 
 
-def q_concept_counts(concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER) -> Select:
+def q_concept_counts(concept_filter: ConceptFilter = ACTIVE_CONCEPTS) -> Select:
     """Count the concepts concept_filter selects by vocabulary, domain and validity."""
     deprecated = ~Concept.is_valid_expr()
     return _apply_scope(
@@ -782,7 +819,7 @@ def _has_neighbour(
 
 
 def q_roots(
-    concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+    concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
     edge_filter: EdgeFilter | None = None,
     limit: int | None = None,
 ) -> Select:
@@ -798,7 +835,7 @@ def q_roots(
 
 
 def q_leaves(
-    concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+    concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
     edge_filter: EdgeFilter | None = None,
     limit: int | None = None,
 ) -> Select:
@@ -815,7 +852,7 @@ def q_leaves(
 
 
 def q_singletons(
-    concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+    concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
     edge_filter: EdgeFilter | None = None,
     limit: int | None = None,
 ) -> Select:
@@ -895,22 +932,6 @@ def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
             Concept_Ancestor,
             Concept.concept_id == Concept_Ancestor.descendant_concept_id,
         )
-        .where(Concept.concept_id.in_(concept_ids))
-        .where(Concept_Ancestor.min_levels_of_separation > 0)
-        .group_by(Concept.concept_id)
-    )
-
-
-def q_concept_num_descendants(concept_ids: tuple[int, ...]) -> Select:
-    """
-    Count the number of descendants for each concept in the batch.
-    """
-    return (
-        select(
-            Concept.concept_id,
-            func.count(Concept_Ancestor.descendant_concept_id).label("num_descendants"),
-        )
-        .join(Concept_Ancestor, Concept.concept_id == Concept_Ancestor.ancestor_concept_id)
         .where(Concept.concept_id.in_(concept_ids))
         .where(Concept_Ancestor.min_levels_of_separation > 0)
         .group_by(Concept.concept_id)

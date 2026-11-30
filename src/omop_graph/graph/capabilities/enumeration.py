@@ -13,13 +13,13 @@ from ..edges import (
     EdgeFilter,
 )
 from ..queries import (
-    DEFAULT_CONCEPT_FILTER,
     q_entities,
     q_leaves,
     q_obsolete_concepts,
     q_roots,
     q_singletons,
 )
+from ..scope import ACTIVE_CONCEPTS
 from .edges import EdgesMixin
 
 
@@ -27,12 +27,12 @@ class EnumerationMixin(EdgesMixin):
     """Enumeration of concepts: all, roots, leaves, singletons and deprecated."""
 
     def entities(
-        self, concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER, limit: int | None = None
+        self, concept_filter: ConceptFilter = ACTIVE_CONCEPTS, limit: int | None = None
     ) -> Generator[int, None, None]:
         """
         Yield the ids of the concepts selected by concept_filter.
 
-        Defaults to active standard and classification concepts. The ids are read through
+        Defaults to the active concepts. The ids are read through
         a server-side cursor, so they are never all held in memory. With limit, the lowest
         ids are yielded.
 
@@ -52,7 +52,7 @@ class EnumerationMixin(EdgesMixin):
 
     def roots(
         self,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
     ) -> Generator[int, None, None]:
@@ -81,7 +81,7 @@ class EnumerationMixin(EdgesMixin):
 
     def leaves(
         self,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
     ) -> Generator[int, None, None]:
@@ -109,7 +109,7 @@ class EnumerationMixin(EdgesMixin):
 
     def singletons(
         self,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
     ) -> Generator[int, None, None]:

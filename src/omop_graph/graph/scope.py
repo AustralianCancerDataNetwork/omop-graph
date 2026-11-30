@@ -4,7 +4,7 @@ Concept filters used as scopes, and the helpers that derive one scope from anoth
 A ``ConceptFilter`` given to a graph method is a scope, a membership rule that decides which
 concepts the method reports or counts. ``limit`` truncates a list and decides no membership,
 so a scope that sets it is refused, and the methods that truncate take a ``limit`` parameter.
-A scope never changes which concepts a walk passes through. It decides what is reported,
+A scope never changes which concepts a walk passes through, which are the active ones. It decides what is reported,
 also of the concepts the caller named, and only a relationship asserted to a concept is
 reported regardless.
 
@@ -25,6 +25,14 @@ from sqlalchemy import Select
 
 ALL_CONCEPTS = ConceptFilter()
 """A scope that selects every concept."""
+
+ACTIVE_CONCEPTS = ConceptFilter(require_active=True)
+"""A scope that selects the active concepts of every vocabulary, standard or not."""
+
+STANDARD_CONCEPTS = ConceptFilter(
+    require_standard=True, include_classification=True, require_active=True
+)
+"""A scope that selects the active standard and classification concepts."""
 
 
 def _require_scope(concept_filter: ConceptFilter) -> ConceptFilter:

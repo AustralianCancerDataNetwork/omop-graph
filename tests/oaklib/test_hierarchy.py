@@ -10,6 +10,7 @@ from fixtures.hierarchy_cdm import (
     CANCER,
     COHORT,
     DISEASE,
+    HIDDEN,
     LOOP_A,
     LOOP_B,
     LUNG,
@@ -42,7 +43,7 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
 def test_closure_follows_active_is_a_edges_only(adapter) -> None:
     up = adapter.kg.closure([LUNG_CANCER, LUNG])
 
-    assert up[LUNG_CANCER] == {CANCER, SMOKING_RELATED, DISEASE, OUTDATED, OUTER_ROOT}
+    assert up[LUNG_CANCER] == {CANCER, SMOKING_RELATED, DISEASE, HIDDEN, OUTER_ROOT}
     assert up[LUNG] == {THORAX_ORGAN}
 
 
@@ -255,15 +256,15 @@ def test_the_ancestor_graph_stays_connected_through_concepts_outside_the_scope(a
     graph = adapter.ancestor_graph(curie(LUNG_CANCER))
 
     assert {node.id for node in graph.nodes if node.type == "CLASS"} == {
-        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTDATED, OUTER_ROOT)
+        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, HIDDEN, OUTER_ROOT)
     }
     assert {(e.sub, e.pred, e.obj) for e in graph.edges} == {
         (curie(LUNG_CANCER), IS_A, curie(CANCER)),
         (curie(LUNG_CANCER), IS_A, curie(SMOKING_RELATED)),
         (curie(CANCER), IS_A, curie(DISEASE)),
-        (curie(CANCER), IS_A, curie(OUTDATED)),
+        (curie(CANCER), IS_A, curie(HIDDEN)),
         (curie(SMOKING_RELATED), IS_A, curie(DISEASE)),
-        (curie(OUTDATED), IS_A, curie(OUTER_ROOT)),
+        (curie(HIDDEN), IS_A, curie(OUTER_ROOT)),
     }
     assert {node.id: node.lbl for node in graph.nodes}[curie(CANCER)] == f"Concept {CANCER}"
 

@@ -4,8 +4,10 @@ from collections.abc import Iterator
 
 import pytest
 from fixtures.hierarchy_cdm import (
+    BEYOND,
     CANCER,
     DISEASE,
+    HIDDEN,
     LUNG,
     LUNG_CANCER,
     ORPHAN,
@@ -21,8 +23,9 @@ from fixtures.hierarchy_cdm import (
 
 from omop_graph.extensions.omop_alchemy import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
+from omop_graph.graph.edges import EdgeFilter
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
+from omop_graph.graph.scope import STANDARD_CONCEPTS
 
 
 @pytest.fixture(scope="module")
@@ -38,9 +41,29 @@ def test_a_non_standard_concept_reaches_nothing_unless_it_stands_in(kg) -> None:
 def test_a_non_standard_concept_reaches_its_standard_concept_and_its_ancestors(kg) -> None:
     reached = kg.closure([SOURCE, SOURCE_LUNG, ORPHAN], standardise=True)
 
-    assert reached[SOURCE] == {LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTDATED, OUTER_ROOT}
+    assert reached[SOURCE] == {LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, HIDDEN, OUTER_ROOT}
     assert reached[SOURCE_LUNG] == {LUNG, THORAX_ORGAN}
     assert reached[ORPHAN] == frozenset()
+
+
+def test_the_walk_passes_through_an_active_concept_and_not_through_a_deprecated_one(kg) -> None:
+    reached = kg.closure([CANCER])[CANCER]
+
+    assert HIDDEN in reached
+    assert OUTER_ROOT in reached
+    assert OUTDATED not in reached
+    assert BEYOND not in reached
+
+
+def test_a_deprecated_concept_reaches_nothing(kg) -> None:
+    assert kg.closure([OUTDATED])[OUTDATED] == frozenset()
+
+
+def test_every_edge_is_followed_when_deprecated_ones_are_asked_for(kg) -> None:
+    every_edge = EdgeFilter(predicate_ids=frozenset({"Is a"}), active_only=False)
+
+    assert {OUTDATED, BEYOND} <= kg.closure([CANCER], edge_filter=every_edge)[CANCER]
+    assert kg.closure([OUTDATED], edge_filter=every_edge)[OUTDATED] == {BEYOND}
 
 
 def test_a_concept_with_several_standard_concepts_reaches_what_each_of_them_reaches(kg) -> None:
@@ -56,9 +79,9 @@ def test_a_standard_concept_reaches_the_same_with_and_without_standardise(kg) ->
 
 
 def test_standardise_applies_the_concept_filter_to_the_walk(kg) -> None:
-    scoped = kg.closure([SOURCE], concept_filter=DEFAULT_CONCEPT_FILTER, standardise=True)
+    scoped = kg.closure([SOURCE], concept_filter=STANDARD_CONCEPTS, standardise=True)
 
-    assert OUTDATED not in scoped[SOURCE]
+    assert HIDDEN not in scoped[SOURCE]
     assert scoped[SOURCE] == {LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT}
 
 

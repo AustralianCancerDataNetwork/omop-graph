@@ -18,8 +18,7 @@ from ..edges import (
     IS_A_RELATIONSHIP_ID,
     EdgeFilter,
 )
-from ..queries import DEFAULT_CONCEPT_FILTER
-from ..scope import _require_scope
+from ..scope import ACTIVE_CONCEPTS, _require_scope
 
 # Local Application Imports
 from .enumeration import EnumerationMixin
@@ -174,7 +173,7 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
     def all_entailed_relationships(
         self,
         edge_filter: EdgeFilter | None = DEFAULT_EDGE_FILTER,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         standardise: bool = False,
     ) -> Generator[tuple[int, str, int], None, None]:
         """

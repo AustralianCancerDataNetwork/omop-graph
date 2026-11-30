@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from contextlib import contextmanager
 
+from omop_alchemy.cdm.model.vocabulary.concept_ancestor import Concept_Ancestor
 from sqlalchemy.orm import Session, sessionmaker
 
 from fixtures.cdm_builders import (
@@ -35,7 +36,7 @@ from omop_graph.graph.language import OMOPLanguage
     LOOP_A,
     LOOP_B,
 ) = range(200, 210)
-OUTDATED, OUTER_ROOT, SOURCE, SOURCE_TWO, ORPHAN, SOURCE_LUNG = range(210, 216)
+OUTDATED, OUTER_ROOT, SOURCE, SOURCE_TWO, ORPHAN, SOURCE_LUNG, HIDDEN, BEYOND = range(210, 218)
 IN_SCOPE = 11
 
 
@@ -46,6 +47,8 @@ def hierarchy_cdm() -> Generator[sessionmaker[Session]]:
         *(concept(concept_id) for concept_id in range(DISEASE, LOOP_B + 1)),
         concept(OUTDATED, invalid_reason="U", standard_concept=None),
         concept(OUTER_ROOT),
+        concept(HIDDEN, standard_concept=None),
+        concept(BEYOND, standard_concept=None),
         *(
             concept(concept_id, standard_concept=None)
             for concept_id in (SOURCE, SOURCE_TWO, ORPHAN, SOURCE_LUNG)
@@ -89,7 +92,9 @@ def hierarchy_cdm() -> Generator[sessionmaker[Session]]:
         edge(LUNG_CANCER, "Is a", SMOKING_RELATED),
         edge(LUNG_CANCER, "Is a", RETIRED_PARENT, invalid_reason="D"),
         edge(CANCER, "Is a", OUTDATED),
-        edge(OUTDATED, "Is a", OUTER_ROOT),
+        edge(CANCER, "Is a", HIDDEN),
+        edge(HIDDEN, "Is a", OUTER_ROOT),
+        edge(OUTDATED, "Is a", BEYOND),
         edge(LUNG, "Is a", THORAX_ORGAN),
         edge(LUNG_CANCER, "Has finding site", LUNG),
         edge(LOOP_A, "Is a", LOOP_B),
@@ -98,6 +103,13 @@ def hierarchy_cdm() -> Generator[sessionmaker[Session]]:
         synonym(LUNG_CANCER, "Cancer de pulmon", OMOPLanguage.SPANISH),
         ancestor(DISEASE, LUNG_CANCER),
         ancestor(COHORT, LUNG_CANCER),
+        Concept_Ancestor(
+            ancestor_concept_id=OUTER_ROOT,
+            descendant_concept_id=LUNG_CANCER,
+            min_levels_of_separation=3,
+            max_levels_of_separation=4,
+        ),
+        ancestor(LUNG_CANCER, LUNG_CANCER, 0),
     ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

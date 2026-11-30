@@ -12,8 +12,8 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.nodes import LabelMatchKind
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
 from omop_graph.graph.scope import (
+    STANDARD_CONCEPTS,
     _require_scope,
     limited,
     narrowed_to_domains,
@@ -51,6 +51,7 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     "most_recent_common_ancestors": lambda kg, scope: kg.most_recent_common_ancestors(
         LUNG_CANCER, CANCER, concept_filter=scope
     ),
+    "ohdsi_ancestry": lambda kg, scope: kg.ohdsi_ancestry([LUNG_CANCER], concept_filter=scope),
     "obsolete_concepts": lambda kg, scope: kg.obsolete_concepts(concept_filter=scope),
     "pairwise_similarity": lambda kg, scope: kg.pairwise_similarity(
         LUNG_CANCER, CANCER, concept_filter=scope
@@ -147,12 +148,10 @@ def test_a_scope_with_ids_does_not_widen_the_identifiers_of_a_search(kg) -> None
 
 def test_entailment_reports_the_same_triple_from_either_end(filler_kg) -> None:
     from_holder = set(
-        filler_kg.entailed_relationships((HOLDER,), None, concept_filter=DEFAULT_CONCEPT_FILTER)
+        filler_kg.entailed_relationships((HOLDER,), None, concept_filter=STANDARD_CONCEPTS)
     )
     into_parent = set(
-        filler_kg.entailed_relationships(
-            None, (STANDARD_PARENT,), concept_filter=DEFAULT_CONCEPT_FILTER
-        )
+        filler_kg.entailed_relationships(None, (STANDARD_PARENT,), concept_filter=STANDARD_CONCEPTS)
     )
 
     wanted = (HOLDER, "Has finding site", STANDARD_PARENT)

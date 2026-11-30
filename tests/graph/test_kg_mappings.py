@@ -7,6 +7,7 @@ from fixtures.hierarchy_cdm import (
     CANCER,
     COHORT,
     DISEASE,
+    HIDDEN,
     LUNG_CANCER,
     OUTDATED,
     SMOKING_RELATED,
@@ -174,6 +175,10 @@ def test_parents_are_the_concept_ancestor_levels_by_default(hierarchy_kg) -> Non
     assert set(hierarchy_kg.parents(LUNG_CANCER)) == {DISEASE, COHORT}
 
 
+def test_a_deprecated_concept_has_no_is_a_parents(hierarchy_kg) -> None:
+    assert hierarchy_kg.parents(OUTDATED, isa_only=True) == ()
+
+
 def test_the_is_a_parents_are_the_targets_of_active_is_a_edges(hierarchy_kg) -> None:
     assert set(hierarchy_kg.parents(LUNG_CANCER, isa_only=True)) == {CANCER, SMOKING_RELATED}
-    assert set(hierarchy_kg.parents(CANCER, isa_only=True)) == {DISEASE, OUTDATED}
+    assert set(hierarchy_kg.parents(CANCER, isa_only=True)) == {DISEASE, HIDDEN}

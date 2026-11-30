@@ -19,11 +19,11 @@ from sqlalchemy.orm import Session
 
 from omop_graph.graph.nodes import ConceptView
 from omop_graph.graph.queries import (
-    DEFAULT_CONCEPT_FILTER,
     q_concept_name_match,
     q_concept_views,
     q_entities,
 )
+from omop_graph.graph.scope import STANDARD_CONCEPTS
 
 
 @pytest.fixture()
@@ -205,13 +205,13 @@ def test_graph_listing_queries_delegate_to_shared_filter(
 ) -> None:
     with Session(concept_engine) as session:
         active_standard_ids = tuple(
-            session.scalars(q_entities(replace(DEFAULT_CONCEPT_FILTER, domains=("Condition",))))
+            session.scalars(q_entities(replace(STANDARD_CONCEPTS, domains=("Condition",))))
         )
         all_standard_ids = tuple(
             session.scalars(
                 q_entities(
                     replace(
-                        DEFAULT_CONCEPT_FILTER,
+                        STANDARD_CONCEPTS,
                         domains=("Condition",),
                         vocabularies=("SNOMED",),
                         require_active=False,

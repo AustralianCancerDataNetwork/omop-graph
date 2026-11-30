@@ -32,7 +32,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.edges import EdgeFilter
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
+from omop_graph.graph.scope import STANDARD_CONCEPTS
 
 ENTAILING = EdgeFilter(predicate_ids=frozenset({"Is a", "Has finding site"}))
 
@@ -100,9 +100,7 @@ def test_a_non_standard_concept_has_no_entailed_relationships_of_its_own(kg) -> 
 
 def test_standardise_lends_the_entailed_relationships_of_the_standard_concepts(kg) -> None:
     triples = set(
-        kg.entailed_relationships(
-            (SOURCE,), None, ENTAILING, DEFAULT_CONCEPT_FILTER, standardise=True
-        )
+        kg.entailed_relationships((SOURCE,), None, ENTAILING, STANDARD_CONCEPTS, standardise=True)
     )
 
     assert triples == {
@@ -150,15 +148,15 @@ def test_a_concept_with_no_standard_concept_has_nothing_to_lend(kg) -> None:
 
 
 def test_streaming_every_concept_gives_what_asking_for_all_of_them_gives(kg) -> None:
-    concept_ids = tuple(kg.entities(DEFAULT_CONCEPT_FILTER))
+    concept_ids = tuple(kg.entities(STANDARD_CONCEPTS))
 
-    assert set(kg.all_entailed_relationships(ENTAILING)) == set(
-        kg.entailed_relationships(concept_ids, None, ENTAILING, DEFAULT_CONCEPT_FILTER)
+    assert set(kg.all_entailed_relationships(ENTAILING, STANDARD_CONCEPTS)) == set(
+        kg.entailed_relationships(concept_ids, None, ENTAILING, STANDARD_CONCEPTS)
     )
 
 
 def test_streaming_with_standardise_reports_for_each_concept_in_scope(kg) -> None:
-    streamed = set(kg.all_entailed_relationships(ENTAILING, standardise=True))
+    streamed = set(kg.all_entailed_relationships(ENTAILING, STANDARD_CONCEPTS, standardise=True))
 
     assert (SOURCE, "Has finding site", LUNG) not in streamed
 
@@ -268,7 +266,7 @@ def chain_kg() -> Iterator[KnowledgeGraph]:
 
 def test_the_walk_up_from_a_filler_passes_through_a_concept_the_scope_excludes(chain_kg) -> None:
     triples = set(
-        chain_kg.entailed_relationships((CHAIN_HOLDER,), None, ENTAILING, DEFAULT_CONCEPT_FILTER)
+        chain_kg.entailed_relationships((CHAIN_HOLDER,), None, ENTAILING, STANDARD_CONCEPTS)
     )
 
     assert (CHAIN_HOLDER, "Has finding site", FILLER) in triples
@@ -280,7 +278,7 @@ def test_the_walk_down_from_a_holder_passes_through_a_concept_the_scope_excludes
     chain_kg,
 ) -> None:
     triples = set(
-        chain_kg.entailed_relationships(None, (FILLER_TOP,), ENTAILING, DEFAULT_CONCEPT_FILTER)
+        chain_kg.entailed_relationships(None, (FILLER_TOP,), ENTAILING, STANDARD_CONCEPTS)
     )
 
     assert (CHAIN_HOLDER, "Has finding site", FILLER_TOP) in triples
@@ -290,7 +288,7 @@ def test_the_walk_down_from_a_holder_passes_through_a_concept_the_scope_excludes
 
 def test_a_subtype_inherits_through_a_concept_the_scope_excludes(chain_kg) -> None:
     triples = set(
-        chain_kg.entailed_relationships((HOLDER_LEAF,), None, ENTAILING, DEFAULT_CONCEPT_FILTER)
+        chain_kg.entailed_relationships((HOLDER_LEAF,), None, ENTAILING, STANDARD_CONCEPTS)
     )
 
     assert (HOLDER_LEAF, "Has finding site", FILLER) in triples
@@ -303,7 +301,7 @@ def test_standardise_names_no_objects_in_a_warning_since_it_reports_for_the_stan
     with caplog.at_level(logging.WARNING):
         triples = set(
             kg.entailed_relationships(
-                None, (SOURCE_LUNG,), ENTAILING, DEFAULT_CONCEPT_FILTER, standardise=True
+                None, (SOURCE_LUNG,), ENTAILING, STANDARD_CONCEPTS, standardise=True
             )
         )
 

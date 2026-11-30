@@ -1,4 +1,4 @@
-"""A CDM where a stored relationship has a deprecated concept on the ``Is a`` chain at each end."""
+"""A CDM where a stored relationship has a non-standard concept on the ``Is a`` chain at each end."""
 
 from __future__ import annotations
 
@@ -29,14 +29,14 @@ def chain_cdm() -> Generator[sessionmaker[Session]]:
     Yield a CDM with HOLDER site FILLER.
 
     HOLDER_LEAF is a kind of HOLDER_MIDDLE, which is a kind of HOLDER. FILLER is a kind of
-    FILLER_MIDDLE, which is a kind of FILLER_TOP. Both middle concepts are deprecated.
+    FILLER_MIDDLE, which is a kind of FILLER_TOP. Both middle concepts are valid and not standard.
     """
     rows = [
         concept(HOLDER),
-        concept(HOLDER_MIDDLE, invalid_reason="U", standard_concept=None),
+        concept(HOLDER_MIDDLE, standard_concept=None),
         concept(HOLDER_LEAF),
         concept(FILLER),
-        concept(FILLER_MIDDLE, invalid_reason="U", standard_concept=None),
+        concept(FILLER_MIDDLE, standard_concept=None),
         concept(FILLER_TOP),
         relationship("Is a", "Subsumes"),
         relationship("Subsumes", "Is a"),

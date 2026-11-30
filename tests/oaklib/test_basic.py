@@ -329,7 +329,8 @@ def test_roots_leafs_and_singletons_follow_the_named_predicates(adapter) -> None
 
 def test_roots_can_require_edges_within_a_domain(adapter) -> None:
     within_domain = adapter.kg.roots(
-        edge_filter=EdgeFilter(predicate_ids=frozenset({"Is a"}), within_domain=True)
+        adapter.concept_filter,
+        edge_filter=EdgeFilter(predicate_ids=frozenset({"Is a"}), within_domain=True),
     )
 
     assert set(within_domain) == {100, 105}

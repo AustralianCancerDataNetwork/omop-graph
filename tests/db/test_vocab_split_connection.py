@@ -49,7 +49,7 @@ from omop_graph.extensions.omop_alchemy import (
 )
 from omop_graph.graph.edges import EdgeFilter
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
+from omop_graph.graph.scope import STANDARD_CONCEPTS
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.db_dialect]
 
@@ -381,7 +381,7 @@ def test_valid_domains_and_vocabularies_resolve_against_the_vocab_connection(
 
 def test_entities_resolves_against_the_vocab_connection(split_engines: _Engines) -> None:
     kg = _split_kg(split_engines)
-    ids = tuple(kg.entities(replace(DEFAULT_CONCEPT_FILTER, domains=("Condition",))))
+    ids = tuple(kg.entities(replace(STANDARD_CONCEPTS, domains=("Condition",))))
 
     assert set(ids) == {SUBJECT_CONCEPT_ID, OBJECT_CONCEPT_ID}
 

@@ -3,12 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-from fixtures.hierarchy_cdm import CANCER, DISEASE, hierarchy_cdm
+from fixtures.hierarchy_cdm import CANCER, hierarchy_cdm
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.structural_similarity import ICSource
 
 MISSING = 999999
 
@@ -68,10 +67,3 @@ def test_an_information_content_over_no_concepts_is_refused(kg) -> None:
 
     with pytest.raises(ValueError, match="selects no concept"):
         kg.information_content([CANCER], concept_filter=nothing)
-
-
-def test_descendants_outnumbering_the_scope_are_refused_and_not_clipped(kg) -> None:
-    narrow = ConceptFilter(concept_ids=(DISEASE,), require_active=True)
-
-    with pytest.raises(ValueError, match="outnumber"):
-        kg.information_content([DISEASE], ICSource.CONCEPT_ANCESTOR, narrow)

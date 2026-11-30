@@ -20,8 +20,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.db.session import cdm_session_factory, resolve_cdm_database
 from omop_graph.graph import KnowledgeGraph, KnowledgeGraphEmbeddingConfiguration
-from omop_graph.graph.queries import DEFAULT_CONCEPT_FILTER
-from omop_graph.graph.structural_similarity import ICSource
+from omop_graph.graph.scope import STANDARD_CONCEPTS
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.embeddings import OMOPEmbeddingProviderInterface
 from omop_graph.oaklib_interface.mapping_provider import OMOPMappingProviderInterface
@@ -97,9 +96,6 @@ class OMOPAlchemyImplementation(
     standardise : bool, optional
         If True, a non-standard concept stands in for the standard concepts it maps to
         when walking the hierarchy and entailing relationships. Defaults to False.
-    information_content_source : ICSource, optional
-        Where the descendants of the information content are counted, ``ICSource.IS_A`` by
-        default. ``ICSource.CONCEPT_ANCESTOR`` is faster in bulk.
     """
 
     # oaklib's class_resolver keys plugins by class name; this adds the "omop:" scheme.
@@ -112,9 +108,8 @@ class OMOPAlchemyImplementation(
         resolved: ResolvedCDMDatabase | None = None,
         kg: KnowledgeGraph | None = None,
         kg_emb_config: KnowledgeGraphEmbeddingConfiguration | None = None,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
-        information_content_source: ICSource = ICSource.IS_A,
         **kwargs,
     ):
         if resource is None:
@@ -133,6 +128,5 @@ class OMOPAlchemyImplementation(
             kg=kg,
             concept_filter=concept_filter,
             standardise=standardise,
-            information_content_source=information_content_source,
             **kwargs,
         )

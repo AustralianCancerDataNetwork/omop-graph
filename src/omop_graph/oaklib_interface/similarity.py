@@ -185,9 +185,7 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         batches = self.kg.batches(self.entities() if requested is None else requested)
         for batch in batches:
             ids = self._resolve_concepts(batch)
-            scores = self.kg.information_content(
-                ids.values(), self.information_content_source, self._population
-            )
+            scores = self.kg.information_content(ids.values(), self._population)
             for curie, concept_id in ids.items():
                 yield curie, scores[concept_id]
 
@@ -238,9 +236,7 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         pair = self._resolve_pair(subject, object)
         if pair is None:
             return None
-        similarity = self.kg.pairwise_similarity(
-            *pair, self.information_content_source, self._population, self.standardise
-        )
+        similarity = self.kg.pairwise_similarity(*pair, self._population, self.standardise)
         if min_jaccard_similarity is not None and similarity.jaccard < min_jaccard_similarity:
             return None
         if (
