@@ -95,9 +95,8 @@ class OMOPAlchemyImplementation(
         The concepts the adapter enumerates. Defaults to active standard and
         classification concepts.
     standardise : bool, optional
-        If True, a non-standard concept stands in for the one standard concept it maps to
-        when walking the hierarchy and entailing relationships. A concept that maps to
-        several standard concepts raises a ``ValueError``. Defaults to False.
+        If True, a non-standard concept stands in for the standard concepts it maps to
+        when walking the hierarchy and entailing relationships. Defaults to False.
     information_content_source : ICSource, optional
         Where the descendants of the information content are counted, ``ICSource.IS_A`` by
         default. ``ICSource.CONCEPT_ANCESTOR`` is faster in bulk.

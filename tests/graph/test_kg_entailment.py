@@ -122,11 +122,19 @@ def test_standardise_reports_incoming_relationships_for_the_concept_standing_in(
     assert {t[2] for t in triples} == {SOURCE_LUNG}
 
 
-def test_a_concept_with_several_standard_concepts_cannot_be_standardised_for_entailment(kg) -> None:
-    with pytest.raises(ValueError, match="several standard concepts"):
-        list(kg.entailed_relationships((SOURCE_TWO,), None, ENTAILING, standardise=True))
-    with pytest.raises(ValueError, match="several standard concepts"):
-        list(kg.entailed_relationships(None, (SOURCE_TWO,), ENTAILING, standardise=True))
+def test_a_concept_with_several_standard_concepts_has_the_entailed_relationships_of_each(
+    kg,
+) -> None:
+    from_each = set(kg.entailed_relationships((LUNG_CANCER, LUNG), None, ENTAILING))
+    into_each = set(kg.entailed_relationships(None, (LUNG_CANCER, LUNG), ENTAILING))
+
+    assert from_each
+    assert set(kg.entailed_relationships((SOURCE_TWO,), None, ENTAILING, standardise=True)) == {
+        (SOURCE_TWO, predicate, other) for _, predicate, other in from_each
+    }
+    assert set(kg.entailed_relationships(None, (SOURCE_TWO,), ENTAILING, standardise=True)) == {
+        (subject, predicate, SOURCE_TWO) for subject, predicate, _ in into_each
+    }
 
 
 def test_standardise_does_not_lend_stored_relationships(kg) -> None:

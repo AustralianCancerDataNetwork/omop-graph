@@ -43,11 +43,12 @@ def test_a_non_standard_concept_reaches_its_standard_concept_and_its_ancestors(k
     assert reached[ORPHAN] == frozenset()
 
 
-def test_a_concept_with_several_standard_concepts_cannot_be_standardised(kg) -> None:
-    with pytest.raises(ValueError, match="several standard concepts") as raised:
-        kg.closure([SOURCE_TWO], standardise=True)
+def test_a_concept_with_several_standard_concepts_reaches_what_each_of_them_reaches(kg) -> None:
+    both = kg.closure([SOURCE, SOURCE_LUNG], standardise=True)
 
-    assert str(SOURCE_TWO) in str(raised.value)
+    assert kg.closure([SOURCE_TWO], standardise=True)[SOURCE_TWO] == (
+        both[SOURCE] | both[SOURCE_LUNG]
+    )
 
 
 def test_a_standard_concept_reaches_the_same_with_and_without_standardise(kg) -> None:

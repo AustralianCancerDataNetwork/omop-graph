@@ -22,6 +22,9 @@ class StructuralSimilarityMixin(HierarchyMixin):
     The ancestors are those of :meth:`closure`, the strict ``Is a`` hierarchy by default,
     and each concept counts as its own ancestor and descendant. A ``concept_filter`` narrows the
     concepts that are reported and counted, while the walk still passes through the others.
+    The common ancestors and descendants and the Jaccard similarity take no scope by default,
+    so concepts of any vocabulary compare through their own hierarchy. Information content
+    counts the concepts in its scope, so a concept outside the scope has none.
     """
 
     @functools.cached_property
@@ -39,12 +42,32 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_ids: Iterable[int],
         direction: HierarchyDirection,
         edge_filter: EdgeFilter,
-        concept_filter: ConceptFilter,
+        concept_filter: ConceptFilter | None,
         standardise: bool = False,
     ) -> dict[int, frozenset[int]]:
-        """Map each concept to itself and the concepts reached from it."""
-        reached = self._closure(concept_ids, direction, edge_filter, concept_filter, standardise)
-        return {concept_id: others | {concept_id} for concept_id, others in reached.items()}
+        """
+        Map each concept to itself and the concepts reached from it.
+
+        With standardise, a concept that maps to standard concepts is replaced by them, so
+        its lineage is the union of theirs and does not hold the concept itself.
+        """
+        ids = tuple(dict.fromkeys(concept_ids))
+        if not standardise:
+            reached = self._closure(ids, direction, edge_filter, concept_filter)
+            return {concept_id: others | {concept_id} for concept_id, others in reached.items()}
+        members = {
+            concept_id: group[1:] or group for concept_id, group in self._stands_in(ids).items()
+        }
+        reached = self._closure(
+            {member for group in members.values() for member in group},
+            direction,
+            edge_filter,
+            concept_filter,
+        )
+        return {
+            concept_id: frozenset().union(*(reached[member] | {member} for member in group))
+            for concept_id, group in members.items()
+        }
 
     def _pair_lineage(
         self,
@@ -52,7 +75,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         direction: HierarchyDirection,
         edge_filter: EdgeFilter,
-        concept_filter: ConceptFilter,
+        concept_filter: ConceptFilter | None,
         standardise: bool = False,
     ) -> dict[int, frozenset[int]]:
         """Map two concepts, which must exist, each to itself and the concepts reached from it."""
@@ -66,7 +89,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -80,10 +103,11 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
-        concept_filter : ConceptFilter
-            The concepts that are reported.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects. All concepts by default.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps to.
+            If True, a non-standard concept is replaced by the standard concepts it maps to,
+            and its lineage is the union of theirs, see :meth:`standardise`.
 
         Returns
         -------
@@ -105,7 +129,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -119,10 +143,11 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
-        concept_filter : ConceptFilter
-            The concepts that are reported.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects. All concepts by default.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps to.
+            If True, a non-standard concept is replaced by the standard concepts it maps to,
+            and its lineage is the union of theirs, see :meth:`standardise`.
 
         Returns
         -------
@@ -144,7 +169,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
     ) -> frozenset[int]:
         """
@@ -160,10 +185,11 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
-        concept_filter : ConceptFilter
-            The concepts that are reported.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects. All concepts by default.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps to.
+            If True, a non-standard concept is replaced by the standard concepts it maps to,
+            and its lineage is the union of theirs, see :meth:`standardise`.
 
         Returns
         -------
@@ -183,7 +209,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         )
 
     def _most_recent(
-        self, common: frozenset[int], edge_filter: EdgeFilter, concept_filter: ConceptFilter
+        self, common: frozenset[int], edge_filter: EdgeFilter, concept_filter: ConceptFilter | None
     ) -> frozenset[int]:
         """Drop the concepts of common that lie above another concept of it."""
         above = self._closure(common, HierarchyDirection.UP, edge_filter, concept_filter)
@@ -194,7 +220,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_a: int,
         concept_b: int,
         edge_filter: EdgeFilter = IS_A_FILTER,
-        concept_filter: ConceptFilter = DEFAULT_CONCEPT_FILTER,
+        concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
     ) -> float:
         """
@@ -208,10 +234,11 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         edge_filter : EdgeFilter
             The edges that make up the hierarchy, ``Is a`` by default.
-        concept_filter : ConceptFilter
-            The concepts that are reported.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects. All concepts by default.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps to.
+            If True, a non-standard concept is replaced by the standard concepts it maps to,
+            and its lineage is the union of theirs, see :meth:`standardise`.
 
         Returns
         -------
@@ -223,13 +250,12 @@ class StructuralSimilarityMixin(HierarchyMixin):
         UnknownConceptError
             If either concept does not exist.
         ValueError
-            If ``standardise`` is False and a concept is outside ``concept_filter``, or if
-            ``standardise`` is True and a concept maps to several standard concepts.
+            If ``standardise`` is False and a concept is outside ``concept_filter``.
         """
         lineage = self._pair_lineage(
             concept_a, concept_b, HierarchyDirection.UP, edge_filter, concept_filter, standardise
         )
-        if not standardise:
+        if concept_filter is not None and not standardise:
             self._require_in_scope((concept_a, concept_b), concept_filter)
         return len(lineage[concept_a] & lineage[concept_b]) / len(
             lineage[concept_a] | lineage[concept_b]
@@ -385,9 +411,10 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_filter : ConceptFilter
             The concepts that are reported and counted.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps
-            to when its ancestors are found, see :meth:`closure`. A concept outside
-            ``concept_filter`` has its information content read from that standard concept.
+            If True, a non-standard concept is replaced by the standard concepts it maps to,
+            and its ancestors are the union of theirs, see :meth:`standardise`. A concept
+            outside ``concept_filter`` has its information content read from its standard
+            concept, so it must map to exactly one.
 
         Returns
         -------
@@ -400,8 +427,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
             If either concept does not exist.
         ValueError
             If a concept is outside ``concept_filter`` and ``standardise`` is False, or if
-            ``standardise`` is True and a concept maps to several standard concepts.
-            Otherwise see :meth:`information_content`.
+            ``standardise`` is True and a concept outside ``concept_filter`` maps to
+            several standard concepts. Otherwise see :meth:`information_content`.
         """
         lineage = self._pair_lineage(
             concept_a, concept_b, HierarchyDirection.UP, IS_A_FILTER, concept_filter, standardise

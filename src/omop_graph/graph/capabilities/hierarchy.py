@@ -133,10 +133,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             so a concept above an excluded one is still reached. It is a scope, so it
             must not set ``limit``.
         standardise : bool
-            If True, a non-standard concept stands in for the one standard concept it maps
-            to, see :meth:`standard_concept`. It reaches that concept and everything reached
-            from it, whether or not concept_filter selects the standard concept itself. A
-            concept without a standard concept reaches nothing.
+            If True, a non-standard concept stands in for each standard concept it maps to,
+            see :meth:`standardise`. It reaches those concepts and everything reached from
+            them, besides what it reaches itself, whether or not concept_filter selects the
+            standard concepts themselves.
 
         Returns
         -------
@@ -147,8 +147,6 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         ------
         UnknownConceptError
             If a requested concept does not exist.
-        ValueError
-            If ``standardise`` is True and a concept maps to several standard concepts.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
@@ -300,12 +298,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         return {concept_id: found[0] if found else None for concept_id, found in targets.items()}
 
     def _stands_in(self, concept_ids: Iterable[int]) -> dict[int, tuple[int, ...]]:
-        """Map each concept to the concepts it stands in for: itself, then its one standard concept."""
+        """Map each concept to the concepts it stands in for: itself, then each of its standard concepts."""
         return {
-            concept_id: (concept_id,) if standard in (None, concept_id) else (concept_id, standard)
-            for concept_id, standard in self._standard_concept(
-                tuple(dict.fromkeys(concept_ids))
-            ).items()
+            concept_id: (concept_id,) if targets in ((), (concept_id,)) else (concept_id, *targets)
+            for concept_id, targets in self._standardise(tuple(dict.fromkeys(concept_ids))).items()
         }
 
     def _standard_among(self, concept_ids: Iterable[int]) -> set[int]:

@@ -349,11 +349,12 @@ def test_a_non_standard_concept_takes_the_ancestors_of_its_standard_concepts(
     assert list(standardising.ancestors(curie(ORPHAN), reflexive=False)) == []
 
 
-def test_a_concept_with_several_standard_concepts_cannot_be_walked_with_standardise(
-    standardising,
+def test_a_concept_with_several_standard_concepts_walks_through_each_with_standardise(
+    adapter, standardising
 ) -> None:
-    with pytest.raises(ValueError, match="several standard concepts"):
-        list(standardising.ancestors(curie(SOURCE_TWO), reflexive=False))
+    assert set(standardising.ancestors(curie(SOURCE_TWO), reflexive=False)) == set(
+        adapter.ancestors(curie(LUNG_CANCER))
+    ) | set(adapter.ancestors(curie(LUNG)))
 
 
 def test_a_standard_concept_walks_as_before_with_standardise(adapter, standardising) -> None:

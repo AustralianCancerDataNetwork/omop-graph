@@ -68,9 +68,7 @@ def find_common_parents(
 
     seed_set = set(seeds)
     standard_seeds = {
-        standard_id
-        for standard_id in kg.standard_concept(seed_set).values()
-        if standard_id is not None
+        standard_id for targets in kg.standardise(seed_set).values() for standard_id in targets
     }
     candidates: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
     exclude = seed_set | standard_seeds
@@ -96,15 +94,14 @@ def find_common_parents(
 
             frontier.append((parent, origin, depth + 1))
 
-    standard_map = kg.standard_concept(candidates.keys())
+    standard_map = kg.standardise(candidates.keys())
 
     final: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
     for parent, stats in candidates.items():
-        std_parent = standard_map[parent] or parent
-        final[std_parent].descendants |= stats.descendants
-        final[std_parent].found |= stats.found
-
-        final[std_parent].max_depth = max(final[std_parent].max_depth, stats.max_depth)
+        for std_parent in standard_map[parent] or (parent,):
+            final[std_parent].descendants |= stats.descendants
+            final[std_parent].found |= stats.found
+            final[std_parent].max_depth = max(final[std_parent].max_depth, stats.max_depth)
 
     for stats in final.values():
         stats.coverage = len(stats.descendants)

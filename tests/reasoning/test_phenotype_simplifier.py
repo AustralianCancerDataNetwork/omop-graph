@@ -106,11 +106,15 @@ def test_a_parent_without_a_standard_concept_stands_for_itself(kg, below) -> Non
     assert parents[UNMAPPED_PARENT].found == {SEED_ONE, SEED_TWO}
 
 
-def test_a_parent_with_two_standard_concepts_cannot_be_standardised(kg, below) -> None:
-    with pytest.raises(ValueError, match="several standard concepts"):
-        find_common_parents([SEED_THREE, SEED_FOUR], kg)
+def test_a_parent_with_two_standard_concepts_is_credited_to_both(kg, below) -> None:
+    parents = find_common_parents([SEED_THREE, SEED_FOUR], kg)
+
+    assert parents[TARGET_ONE].found == {SEED_THREE, SEED_FOUR}
+    assert parents[TARGET_TWO].found == {SEED_THREE, SEED_FOUR}
+    assert AMBIGUOUS not in parents
 
 
-def test_a_seed_with_two_standard_concepts_cannot_be_standardised(kg, below) -> None:
-    with pytest.raises(ValueError, match="several standard concepts"):
-        find_common_parents([AMBIGUOUS, SEED_ONE], kg)
+def test_a_seed_with_two_standard_concepts_excludes_both(kg, below) -> None:
+    find_common_parents([AMBIGUOUS, SEED_ONE], kg, min_coverage=1)
+
+    assert {TARGET_ONE, TARGET_TWO} <= below[0]

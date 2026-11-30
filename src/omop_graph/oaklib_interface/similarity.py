@@ -231,7 +231,8 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         ------
         ValueError
             If a concept is outside the adapter's concepts and ``standardise`` is off, or
-            ``standardise`` is on and a concept maps to several standard concepts.
+            ``standardise`` is on and a concept outside them maps to several standard
+            concepts.
         """
         self._check_predicates(predicates)
         pair = self._resolve_pair(subject, object)
