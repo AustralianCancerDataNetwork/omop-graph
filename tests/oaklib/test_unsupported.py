@@ -9,7 +9,7 @@ import pytest
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.oaklib_interface._compliance import oaklib_interface_classes
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
-from omop_graph.oaklib_interface.unsupported import UNSUPPORTED, OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import NOT_CLAIMED, UNSUPPORTED, OMOPUnsupportedError
 
 
 @pytest.mark.parametrize("key", UNSUPPORTED)
@@ -74,7 +74,7 @@ def test_there_are_no_definitions_to_list(mock_cdm_kg: KnowledgeGraph) -> None:
 def test_every_error_raised_names_a_registered_method() -> None:
     sources = pathlib.Path(__file__).parents[2].joinpath("src/omop_graph/oaklib_interface")
     raised = {
-        node.args[0].value
+        str(node.args[0].value)
         for path in sources.glob("*.py")
         for node in ast.walk(ast.parse(path.read_text()))
         if isinstance(node, ast.Call)
@@ -84,5 +84,24 @@ def test_every_error_raised_names_a_registered_method() -> None:
         and isinstance(node.args[0], ast.Constant)
     }
 
-    assert raised <= set(UNSUPPORTED)
+    assert {key for key in raised if key.partition(".")[0] not in NOT_CLAIMED} <= set(UNSUPPORTED)
     assert set(UNSUPPORTED) <= raised
+
+
+@pytest.mark.parametrize(
+    ("interface", "method"),
+    [
+        ("DumperInterface", "dump"),
+        ("AssociationProviderInterface", "associations"),
+        ("ValidatorInterface", "validate"),
+    ],
+)
+def test_a_method_runoak_calls_on_an_unclaimed_interface_raises_with_its_reason(
+    mock_cdm_kg: KnowledgeGraph, interface: str, method: str
+) -> None:
+    adapter = OMOPAlchemyImplementation(kg=mock_cdm_kg)
+
+    with pytest.raises(OMOPUnsupportedError, match=f"{interface}.{method}") as raised:
+        getattr(adapter, method)()
+
+    assert NOT_CLAIMED[interface] in str(raised.value)

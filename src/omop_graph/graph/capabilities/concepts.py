@@ -16,6 +16,7 @@ from ..queries import (
     q_concept_views,
     q_concepts_by_code,
     q_entities,
+    q_shared_concept_codes,
 )
 from ._core import GraphCore
 
@@ -130,6 +131,24 @@ class ConceptsMixin(GraphCore):
                     lambda batch: q_concept_views(batch, sort=sort),
                     dict.fromkeys(concept_ids),
                 )
+            )
+
+    def shared_concept_codes(self) -> frozenset[tuple[str, str]]:
+        """
+        Find the codes that more than one concept has within a vocabulary.
+
+        OMOP does not keep a code unique within its vocabulary. This reads every concept
+        once, which takes several seconds on a full Athena release.
+
+        Returns
+        -------
+        frozenset[tuple[str, str]]
+            The ``(vocabulary_id, concept_code)`` pairs shared by several concepts, valid or not.
+        """
+        with self.session_factory() as session:
+            return frozenset(
+                (row.vocabulary_id, row.concept_code)
+                for row in session.execute(q_shared_concept_codes())
             )
 
     def concepts_by_code(self, vocabulary_id: str, concept_code: str) -> dict[int, bool]:

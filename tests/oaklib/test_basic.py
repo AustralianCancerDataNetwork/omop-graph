@@ -379,3 +379,10 @@ def test_all_relationships_stream_the_exposed_edges_only(adapter) -> None:
         ("OMOP:103", "OMOP_REL:Concept%20replaced%20by", "OMOP:101"),
         ("OMOP:101", "OMOP_REL:Concept%20replaces", "OMOP:103"),
     }
+
+
+def test_metadata_keys_are_plain_strings(adapter) -> None:
+    keys = adapter.entity_metadata_map(f"OMOP:{CANCER}")
+
+    assert keys
+    assert all(type(key) is str for key in keys)

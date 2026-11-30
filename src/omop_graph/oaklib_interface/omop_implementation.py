@@ -32,12 +32,13 @@ from omop_graph.oaklib_interface.similarity import OMOPSemanticSimilarityInterfa
 from omop_graph.oaklib_interface.subsetter import OMOPSubsetterInterface
 from omop_graph.oaklib_interface.summary_statistics import OMOPSummaryStatisticsInterface
 from omop_graph.oaklib_interface.text_annotator import OMOPTextAnnotatorInterface
-from omop_graph.oaklib_interface.unsupported import ReadOnlyMixin
+from omop_graph.oaklib_interface.unsupported import NotClaimedMixin, ReadOnlyMixin
 from omop_graph.render import bind_default_renderers
 
 
 class OMOPAlchemyImplementation(
     ReadOnlyMixin,
+    NotClaimedMixin,
     OMOPMappingProviderInterface,
     OMOPOboGraphInterface,
     OMOPRelationGraphInterface,

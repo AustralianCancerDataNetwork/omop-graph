@@ -118,6 +118,10 @@ class MappingView:
         The vocabulary of the subject concept.
     object_source : str
         The vocabulary of the object concept.
+    subject_code : str
+        The code of the subject concept in its vocabulary.
+    object_code : str
+        The code of the object concept in its vocabulary.
     cardinality : MappingCardinality
         Counted from the valid relationships of the same id in the connected database, so
         on a subset of the CDM it is relative to the rows that subset holds.
@@ -129,6 +133,8 @@ class MappingView:
     valid_start_date: date
     subject_source: str
     object_source: str
+    subject_code: str
+    object_code: str
     cardinality: MappingCardinality
 
 

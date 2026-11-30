@@ -29,6 +29,26 @@ from omop_graph.extensions.omop_alchemy import (
 
 STANDARD, SOURCE_ICD, SOURCE_READ, BRAND, INGREDIENT, REPLACED, ICDO, SPACED = range(300, 308)
 UNIQUE_SOURCE, UNIQUE_STANDARD, SPLIT_SOURCE, SPLIT_A, SPLIT_B, OTHER_SOURCE = range(308, 314)
+SHARED_STANDARD, SHARED_OTHER, SHARED_SOURCE = range(314, 317)
+SHARED_CODE = "SHARED"
+VOCABULARY_OF = {
+    **dict.fromkeys(
+        (SOURCE_ICD, UNIQUE_SOURCE, SPLIT_SOURCE, OTHER_SOURCE, SHARED_SOURCE), "ICD10CM"
+    ),
+    **dict.fromkeys((BRAND, INGREDIENT), "RxNorm"),
+    SOURCE_READ: "Read",
+    ICDO: "ICDO3",
+    SPACED: "Nebraska Lexicon",
+}
+"""The vocabulary of each concept that is not in SNOMED."""
+
+
+def named(concept_id: int) -> str:
+    """The CURIE of a concept as its vocabulary names it, as a mapping carries it."""
+    vocabulary = VOCABULARY_OF.get(concept_id, "SNOMED").replace(" ", "_")
+    return f"{vocabulary}:C{concept_id}"
+
+
 PAIRS = (
     ("Maps to", "Mapped from", PredicateKind.IDENTITY, "Exact equivalence"),
     ("Brand name of", "Has brand name", PredicateKind.IDENTITY, "Near equivalence"),
@@ -56,6 +76,9 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         concept(SPLIT_A),
         concept(SPLIT_B),
         concept(OTHER_SOURCE, vocabulary_id="ICD10CM", standard_concept=None),
+        concept(SHARED_STANDARD, concept_code=SHARED_CODE),
+        concept(SHARED_OTHER, concept_code=SHARED_CODE),
+        concept(SHARED_SOURCE, vocabulary_id="ICD10CM", standard_concept=None),
         *(
             Vocabulary(vocabulary_id=v, vocabulary_name=v, vocabulary_concept_id=i)
             for i, v in enumerate(vocabularies)
@@ -83,6 +106,7 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         *edge_pair(SPLIT_SOURCE, "Maps to", "Mapped from", SPLIT_A),
         *edge_pair(SPLIT_SOURCE, "Maps to", "Mapped from", SPLIT_B),
         *edge_pair(OTHER_SOURCE, "Maps to", "Mapped from", SPLIT_A, start=date(1970, 1, 1)),
+        *edge_pair(SHARED_SOURCE, "Maps to", "Mapped from", SHARED_STANDARD),
     ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

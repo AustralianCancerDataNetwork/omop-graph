@@ -230,12 +230,14 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             metadata: METADATA_MAP = {
                 "id": [ontology],
                 LABEL_PREDICATE: [vocabulary.vocabulary_name],
-                OMOPMetadataKey.VOCABULARY_ID: [vocabulary.vocabulary_id],
+                OMOPMetadataKey.VOCABULARY_ID.value: [vocabulary.vocabulary_id],
             }
             if vocabulary.vocabulary_version:
                 metadata[OWL_VERSION_INFO] = [vocabulary.vocabulary_version]
             if vocabulary.vocabulary_reference:
-                metadata[OMOPMetadataKey.VOCABULARY_REFERENCE] = [vocabulary.vocabulary_reference]
+                metadata[OMOPMetadataKey.VOCABULARY_REFERENCE.value] = [
+                    vocabulary.vocabulary_reference
+                ]
             return metadata
         return {}
 
@@ -644,11 +646,11 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             metadata: list[tuple[PRED_CURIE, str]] = []
             if edge is not None:
                 metadata = [
-                    (OMOPMetadataKey.VALID_START_DATE, f"{edge.valid_start_date}"),
-                    (OMOPMetadataKey.VALID_END_DATE, f"{edge.valid_end_date}"),
+                    (OMOPMetadataKey.VALID_START_DATE.value, f"{edge.valid_start_date}"),
+                    (OMOPMetadataKey.VALID_END_DATE.value, f"{edge.valid_end_date}"),
                 ]
                 if edge.invalid_reason:
-                    metadata.append((OMOPMetadataKey.INVALID_REASON, edge.invalid_reason))
+                    metadata.append((OMOPMetadataKey.INVALID_REASON.value, edge.invalid_reason))
             yield relationship, metadata
 
     def _all_relationships(self) -> Iterator[tuple[CURIE, PRED_CURIE, CURIE]]:
@@ -681,15 +683,19 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         """
         The targets of the active ``Is a`` edges of a concept, one step up.
 
-        ``ancestors`` follows the same edges to the top, so the parents are always among the
-        ancestors. ``isa_only`` has no effect, since ``Is a`` is the only hierarchical
-        relationship. The level 1 ancestors of ``concept_ancestor``, which hold
-        classification and cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
+        A parent outside the adapter's ``concept_filter`` is replaced by its own parents,
+        repeatedly, so climbing the parents reaches the ``ancestors`` of the concept.
+        ``isa_only`` has no effect, since ``Is a`` is the only hierarchical relationship.
+        The level 1 ancestors of ``concept_ancestor``, which hold classification and
+        cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
         """
         cid = self._resolve_concepts([curie]).get(curie)
         if cid is None:
             return []
-        return [self.codec.concept_curie(p) for p in self.kg.parents(cid, isa_only=True)]
+        return [
+            self.codec.concept_curie(p)
+            for p in self.kg.parents(cid, isa_only=True, concept_filter=self.concept_filter)
+        ]
 
     def entity_alias_map(self, curie: CURIE) -> ALIAS_MAP:
         """
@@ -744,21 +750,21 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             m[LABEL_PREDICATE].append(cv.concept_name)
 
             # core OMOP metadata
-            m[OMOPMetadataKey.CONCEPT_ID].append(f"{cv.concept_id}")
-            m[OMOPMetadataKey.DOMAIN].append(cv.domain_id)
-            m[OMOPMetadataKey.VOCABULARY].append(cv.vocabulary_id)
-            m[OMOPMetadataKey.CONCEPT_CLASS].append(cv.concept_class_id)
-            m[OMOPMetadataKey.CONCEPT_CODE].append(cv.concept_code)
+            m[OMOPMetadataKey.CONCEPT_ID.value].append(f"{cv.concept_id}")
+            m[OMOPMetadataKey.DOMAIN.value].append(cv.domain_id)
+            m[OMOPMetadataKey.VOCABULARY.value].append(cv.vocabulary_id)
+            m[OMOPMetadataKey.CONCEPT_CLASS.value].append(cv.concept_class_id)
+            m[OMOPMetadataKey.CONCEPT_CODE.value].append(cv.concept_code)
 
             if cv.standardness is not Standardness.NONE:
-                m[OMOPMetadataKey.STANDARD_CONCEPT].append(cv.standardness.value)
+                m[OMOPMetadataKey.STANDARD_CONCEPT.value].append(cv.standardness.value)
 
             # validity
-            m[OMOPMetadataKey.VALID_START_DATE].append(f"{cv.valid_start_date}")
-            m[OMOPMetadataKey.VALID_END_DATE].append(f"{cv.valid_end_date}")
+            m[OMOPMetadataKey.VALID_START_DATE.value].append(f"{cv.valid_start_date}")
+            m[OMOPMetadataKey.VALID_END_DATE.value].append(f"{cv.valid_end_date}")
 
             if cv.invalid_reason:
-                m[OMOPMetadataKey.INVALID_REASON].append(cv.invalid_reason)
+                m[OMOPMetadataKey.INVALID_REASON.value].append(cv.invalid_reason)
 
             if not cv.is_active:
                 m[DEPRECATED_PREDICATE].append("true")

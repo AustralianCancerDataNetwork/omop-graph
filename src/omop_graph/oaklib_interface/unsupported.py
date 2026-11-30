@@ -12,8 +12,13 @@ _NO_EDGE_INDEX = (
 )
 
 _NO_FILE_EDITING = (
-    "Editing, comparing, merging and exporting ontology files do not apply, since "
+    "Editing, comparing, merging and generating ontology files do not apply, since "
     "vocabularies enter OMOP through Athena loads."
+)
+_NO_DUMP = (
+    "A dump writes every concept and relationship, which is millions of each in an Athena "
+    "release, more than fits in memory. Use ancestor_graph or descendant_graph for the "
+    "graph around some concepts."
 )
 _NO_ASSOCIATIONS = "Associations would be clinical table content, which is a different scope."
 _NO_CLUSTERS = (
@@ -101,7 +106,7 @@ NOT_CLAIMED: dict[str, str] = {
     "PatcherInterface": _NO_FILE_EDITING,
     "DifferInterface": _NO_FILE_EDITING,
     "MergeInterface": _NO_FILE_EDITING,
-    "DumperInterface": _NO_FILE_EDITING,
+    "DumperInterface": _NO_DUMP,
     "OntologyGenerationInterface": _NO_FILE_EDITING,
     "TaxonConstraintInterface": "OMOP has no taxa.",
     "AssociationProviderInterface": _NO_ASSOCIATIONS,
@@ -112,10 +117,19 @@ NOT_CLAIMED: dict[str, str] = {
 
 
 class OMOPUnsupportedError(NotImplementedError):
-    """A method with no OMOP equivalent, carrying the reason from :data:`UNSUPPORTED`."""
+    """
+    A method with no OMOP equivalent, carrying its reason.
+
+    Parameters
+    ----------
+    key : str
+        ``Interface.method`` as listed in :data:`UNSUPPORTED`, or a method of an interface
+        listed in :data:`NOT_CLAIMED`, whose reason is the interface's.
+    """
 
     def __init__(self, key: str):
-        super().__init__(f"{key} is not supported by the OMOP adapter. {UNSUPPORTED[key]}")
+        reason = UNSUPPORTED[key] if key in UNSUPPORTED else NOT_CLAIMED[key.partition(".")[0]]
+        super().__init__(f"{key} is not supported by the OMOP adapter. {reason}")
         self.key = key
 
 
@@ -151,3 +165,22 @@ class ReadOnlyMixin:
 
     def load_graph(self, *args, **kwargs):
         raise OMOPUnsupportedError("OboGraphInterface.load_graph")
+
+
+class NotClaimedMixin:
+    """
+    Raises :class:`OMOPUnsupportedError` for the methods of an interface in :data:`NOT_CLAIMED`.
+
+    These are the methods that the ``runoak`` commands call without checking that the
+    adapter implements their interface. Without them the command fails with a bare
+    ``AttributeError``.
+    """
+
+    def dump(self, *args, **kwargs):
+        raise OMOPUnsupportedError("DumperInterface.dump")
+
+    def associations(self, *args, **kwargs):
+        raise OMOPUnsupportedError("AssociationProviderInterface.associations")
+
+    def validate(self, *args, **kwargs):
+        raise OMOPUnsupportedError("ValidatorInterface.validate")

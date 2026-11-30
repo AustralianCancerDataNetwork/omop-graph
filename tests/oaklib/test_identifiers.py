@@ -249,7 +249,7 @@ def test_a_vocabulary_code_gives_the_mappings_and_names_its_concept(adapter) -> 
     )
     assert ("oio:hasDbXref", "ICD10CM:I48.9") in adapter.simple_mappings_by_curie("ICD10CM:I48.9")
     (mapping,) = adapter.get_transitive_mappings_by_curie("ICD10CM:I48.9")
-    assert mapping.subject_id == curie(SOURCE)
+    assert mapping.subject_id == "ICD10CM:I48.9"
 
 
 def test_the_prefix_map_covers_the_prefixes_the_adapter_emits(adapter) -> None:

@@ -393,6 +393,20 @@ def test_relationships_resolves_against_the_vocab_connection(split_engines: _Eng
     assert triples == ((SUBJECT_CONCEPT_ID, "maps to", OBJECT_CONCEPT_ID),)
 
 
+def test_mappings_of_a_vocabulary_resolve_against_the_vocab_connection(
+    split_engines: _Engines,
+) -> None:
+    kg = _split_kg(split_engines)
+    edge_filter = EdgeFilter(predicate_ids=frozenset({"maps to"}))
+
+    for concept_ids in (None, (SUBJECT_CONCEPT_ID,)):
+        mappings = tuple(kg.mappings(concept_ids, edge_filter, "SNOMED"))
+
+        assert [(m.subject_id, m.object_id) for m in mappings] == [
+            (SUBJECT_CONCEPT_ID, OBJECT_CONCEPT_ID)
+        ]
+
+
 def test_relationships_invert_swaps_subjects_and_objects(split_engines: _Engines) -> None:
     kg = _split_kg(split_engines)
     triples = tuple(kg.relationships((OBJECT_CONCEPT_ID,), invert=True))

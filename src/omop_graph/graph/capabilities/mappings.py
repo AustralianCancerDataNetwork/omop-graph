@@ -59,10 +59,12 @@ class MappingsMixin(HierarchyMixin):
         if resolved is None:
             return
         if concept_ids is None:
-            statements = [stream(q_mappings(None, resolved, source))]
+            statements = [stream(stmt) for stmt in q_mappings(None, resolved, source)]
         else:
             ids = tuple(dict.fromkeys(concept_ids))
-            statements = [q_mappings(batch, resolved, source) for batch in self.batches(ids)]
+            statements = [
+                stmt for batch in self.batches(ids) for stmt in q_mappings(batch, resolved, source)
+            ]
         with self.session_factory() as session:
             for stmt in statements:
                 for row in session.execute(stmt):

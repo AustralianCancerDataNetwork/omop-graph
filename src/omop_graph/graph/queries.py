@@ -44,10 +44,9 @@ from sqlalchemy import (
     or_,
     select,
     true,
-    union_all,
 )
 from sqlalchemy.orm import InstrumentedAttribute, aliased
-from sqlalchemy.sql import ColumnElement, CompoundSelect, Select
+from sqlalchemy.sql import ColumnElement, Select
 
 from ..extensions.omop_alchemy import HierarchyDirection, RelationshipMapping
 from .edges import EdgeFilter
@@ -187,6 +186,15 @@ def q_concept_views(concept_ids: tuple[int, ...], sort: bool = True) -> Select:
     if sort:
         stmt = stmt.order_by(*_concept_match_order_terms(Concept.concept_name))
     return stmt
+
+
+def q_shared_concept_codes() -> Select:
+    """Query the vocabulary and code of every code that more than one concept has."""
+    return (
+        select(Concept.vocabulary_id, Concept.concept_code)
+        .group_by(Concept.vocabulary_id, Concept.concept_code)
+        .having(func.count() > 1)
+    )
 
 
 def q_concepts_by_code(vocabulary_id: str, concept_code: str) -> Select:
@@ -592,7 +600,7 @@ def _sharing(end: InstrumentedAttribute) -> ColumnElement[int]:
 
 def q_mappings(
     concept_ids: tuple[int, ...] | None, edge_filter: EdgeFilter, source: str | None = None
-) -> Select | CompoundSelect:
+) -> tuple[Select, ...]:
     """
     Query the edges of edge_filter with the vocabularies of their concepts.
 
@@ -606,6 +614,12 @@ def q_mappings(
     source : str, optional
         Only edges with this vocabulary on either side. It is two queries, one for each
         side, since a condition on either side of the join cannot use an index.
+
+    Returns
+    -------
+    tuple[Select, ...]
+        One query, or two when source is given. They return no edge twice. They are
+        separate statements so that each is routed to the database hosting its tables.
     """
 
     def edges(side: Callable[[type[Concept], type[Concept]], ColumnElement[bool]]) -> Select:
@@ -619,6 +633,8 @@ def q_mappings(
                 Concept_Relationship.valid_start_date,
                 Subject.vocabulary_id.label("subject_source"),
                 Object.vocabulary_id.label("object_source"),
+                Subject.concept_code.label("subject_code"),
+                Object.concept_code.label("object_code"),
                 _sharing(Concept_Relationship.concept_id_2).label("subjects_of_object"),
                 _sharing(Concept_Relationship.concept_id_1).label("objects_of_subject"),
             )
@@ -633,8 +649,8 @@ def q_mappings(
         return stmt
 
     if source is None:
-        return edges(lambda subject, object_: true())
-    return union_all(
+        return (edges(lambda subject, object_: true()),)
+    return (
         edges(lambda subject, object_: subject.vocabulary_id == source),
         edges(
             lambda subject, object_: and_(

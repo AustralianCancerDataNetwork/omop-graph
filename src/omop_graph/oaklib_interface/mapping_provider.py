@@ -28,7 +28,10 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     Mixin serving the OMOP mappings as SSSOM.
 
     A mapping is an identity relationship of the concept, or an association classified as a
-    mapping, and the concept is always its subject. Exact equivalence is
+    mapping, and the concept is always its subject. Both ends are named as their vocabulary
+    names them, ``vocabulary_id:concept_code``, as oaklib expects of the terms of two
+    ontologies. A code that several concepts share is named by the ``OMOP`` CURIE of the
+    concept instead. Either form is accepted wherever a concept is given. Exact equivalence is
     ``skos:exactMatch`` when it is one to one and ``skos:closeMatch`` otherwise, since a
     concept that maps to several, or that shares its target, is not equivalent to it alone.
     Near equivalence is ``skos:closeMatch`` and the association ``skos:relatedMatch``.
@@ -159,9 +162,9 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     def _edge_mapping(self, edge: MappingView, predicates: dict[str, PRED_CURIE]) -> Mapping:
         """Build the mapping of a stored relationship."""
         return self._mapping(
-            self.codec.concept_curie(edge.subject_id),
+            self.codec.source_curie(edge.subject_id, edge.subject_source, edge.subject_code),
             self._match_predicate(predicates[edge.predicate_id], edge.cardinality),
-            self.codec.concept_curie(edge.object_id),
+            self.codec.source_curie(edge.object_id, edge.object_source, edge.object_code),
             self.codec.vocabulary_curie(edge.subject_source),
             self.codec.vocabulary_curie(edge.object_source),
             mapping_date=None
@@ -222,9 +225,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         }
         for other in targets:
             yield self._mapping(
-                self.codec.concept_curie(concept_id),
+                self.codec.source_curie(
+                    concept_id, views[concept_id].vocabulary_id, views[concept_id].concept_code
+                ),
                 self._match_predicate(SKOS_EXACT_MATCH, cardinalities[other]),
-                self.codec.concept_curie(other),
+                self.codec.source_curie(
+                    other, views[other].vocabulary_id, views[other].concept_code
+                ),
                 self.codec.vocabulary_curie(views[concept_id].vocabulary_id),
                 self.codec.vocabulary_curie(views[other].vocabulary_id),
                 mapping_cardinality=cardinalities[other].value,

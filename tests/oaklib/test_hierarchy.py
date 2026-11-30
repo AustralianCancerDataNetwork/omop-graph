@@ -398,3 +398,23 @@ def test_entailed_relationships_are_reported_for_the_concept_that_stands_in(stan
         (curie(SOURCE), SITE, curie(LUNG)),
         (curie(SOURCE), SITE, curie(THORAX_ORGAN)),
     }
+
+
+def test_climbing_the_parents_reaches_the_ancestors(adapter) -> None:
+    for concept in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, LUNG):
+        found: set[str] = set()
+        frontier = [curie(concept)]
+        while frontier:
+            frontier = [
+                parent
+                for child in frontier
+                for parent in adapter.hierarchical_parents(child)
+                if parent not in found
+            ]
+            found.update(frontier)
+
+        assert found == set(adapter.ancestors(curie(concept), reflexive=False))
+
+
+def test_a_parent_outside_the_adapters_scope_is_replaced_by_its_own_parents(adapter) -> None:
+    assert set(adapter.hierarchical_parents(curie(CANCER))) == {curie(DISEASE), curie(OUTER_ROOT)}

@@ -13,6 +13,8 @@ The adapter implements the oaklib interfaces below and raises `OMOPUnsupportedEr
 
 {{ oaklib_compliance() }}
 
+A method of an interface that is not implemented, such as `dump`, raises `OMOPUnsupportedError` with the reason of its interface. Each of them could be added as a feature later, and `DumperInterface` and `SkosInterface` are the two with a use.
+
 ---
 
 ## Core Components
@@ -93,13 +95,13 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 * `ancestors` and `descendants` report only concepts within the adapter's `concept_filter`, though the walk passes through the other active concepts. `ancestor_graph` and `descendant_graph` keep every concept on the walk so the graph stays connected.
 * A walk follows only edges between active concepts, as OHDSI does when it builds `concept_ancestor`. A deprecated concept has no `ancestors` or `descendants` of its own and is never on a walk, so look up its replacement first or use `standardise=True`.
 * A non-standard concept is outside the adapter's concepts, so its `ancestors` are empty with `reflexive=False`. With `OMOPAlchemyImplementation(standardise=True)` it stands in for the standard concepts it maps to, which can be several: its walks include those concepts and their ancestors, and its entailed relationships are theirs that generalise, reported for the concept itself. Mappings and lineage of the standard concepts are not lent to it, and `standardise` applies likewise to the similarity methods, while `hierarchical_parents` stays literal. This is off by default because the result holds concepts that no stored edge connects to the concept.
-* `hierarchical_parents` is one `Is a` step and `ancestors` follows `Is a` to the top, so the parents are always among the ancestors. The level 1 ancestors of `concept_ancestor`, which hold classification and cohort ancestry too, are `kg.parents`. The children of a concept are `relationships(objects=[...], predicates=["rdfs:subClassOf"])`.
+* `hierarchical_parents` is one `Is a` step and `ancestors` follows `Is a` to the top. A parent outside the adapter's `concept_filter` is replaced by its own parents, repeatedly, so climbing the parents reaches exactly the `ancestors`. The level 1 ancestors of `concept_ancestor`, which hold classification and cohort ancestry too, are `kg.parents`. The children of a concept are `relationships(objects=[...], predicates=["rdfs:subClassOf"])`.
 * `paths` finds shortest paths only, and `shortest=False` raises `OMOPUnsupportedError`.
 * `nodes`, `edges` and `as_obograph` enumerate the whole graph and are unbounded on a full vocabulary. `edges` lists only the relationships between the concepts that `nodes` lists, so a relationship to a deprecated concept is left out.
 * `descendants` of a concept near the top of a hierarchy return very many concepts.
 
 ### Mappings
-`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject.
+`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject. Both ends are named as their vocabulary names them, such as `ICD10CM:E11.9` and `SNOMED:44054006`, so `runoak normalize` and `runoak mappings -M` find the vocabulary by the prefix. A code that several concepts share is named by the concept's `OMOP:<concept_id>` CURIE instead, which is always unambiguous. Both forms are accepted wherever a concept is given.
 
 | OMOP relationship | SSSOM predicate |
 | --- | --- |

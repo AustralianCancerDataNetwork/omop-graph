@@ -61,7 +61,12 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             return 1.0
         return 1.0 / len(out_edges)
 
-    def parents(self, concept_id: int, isa_only: bool = False) -> tuple[int, ...]:
+    def parents(
+        self,
+        concept_id: int,
+        isa_only: bool = False,
+        concept_filter: ConceptFilter | None = None,
+    ) -> tuple[int, ...]:
         """
         Retrieve the parent concept ids of a concept.
 
@@ -75,22 +80,55 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             :meth:`closure`. Otherwise they are its level 1 ancestors in the
             ``concept_ancestor`` table, which hold classification and cohort ancestry
             besides ``Is a``.
+        concept_filter : ConceptFilter, optional
+            Only with isa_only. Report only the concepts it selects. A parent it excludes
+            is replaced by its own parents, repeatedly, so that climbing the parents
+            reaches what :meth:`closure` reports with the same scope. It is a scope, so
+            it must not set ``limit``.
 
         Returns
         -------
         tuple[int, ...]
             The parent concept ids.
+
+        Raises
+        ------
+        ValueError
+            If concept_filter is given without isa_only.
         """
-        if isa_only:
+        if concept_filter is not None and not isa_only:
+            raise ValueError("A concept_filter applies to the Is a parents only, set isa_only.")
+        if not isa_only:
+            with self.session_factory() as session:
+                return tuple(session.execute(q_parents(concept_id)).scalars())
+        parents = self._isa_parents(concept_id)
+        if concept_filter is None:
+            return parents
+        reported: dict[int, None] = {}
+        seen = {concept_id}
+        while parents:
+            seen.update(parents)
+            in_scope = self._within(parents, concept_filter)
+            reported.update(dict.fromkeys(parent for parent in parents if parent in in_scope))
             parents = tuple(
-                edge.object_id
-                for edge in self.edges(concept_id, direction="out", edge_filter=IS_A_FILTER)
+                dict.fromkeys(
+                    grandparent
+                    for parent in parents
+                    if parent not in in_scope
+                    for grandparent in self._isa_parents(parent)
+                    if grandparent not in seen
+                )
             )
-            active = self._within({concept_id, *parents}, ACTIVE_CONCEPTS)
-            return tuple(parent for parent in parents if concept_id in active and parent in active)
-        with self.session_factory() as session:
-            parents = tuple(session.execute(q_parents(concept_id)).scalars())
-        return parents
+        return tuple(reported)
+
+    def _isa_parents(self, concept_id: int) -> tuple[int, ...]:
+        """The targets of the active ``Is a`` edges of an active concept that end at an active concept."""
+        parents = tuple(
+            edge.object_id
+            for edge in self.edges(concept_id, direction="out", edge_filter=IS_A_FILTER)
+        )
+        active = self._within({concept_id, *parents}, ACTIVE_CONCEPTS)
+        return tuple(parent for parent in parents if concept_id in active and parent in active)
 
     def children(self, concept_id) -> tuple[int, ...]:
         """

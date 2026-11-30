@@ -13,6 +13,8 @@ from fixtures.mappings_cdm import (
     INGREDIENT,
     OTHER_SOURCE,
     REPLACED,
+    SHARED_SOURCE,
+    SHARED_STANDARD,
     SOURCE_ICD,
     SOURCE_READ,
     SPACED,
@@ -23,6 +25,7 @@ from fixtures.mappings_cdm import (
     UNIQUE_SOURCE,
     UNIQUE_STANDARD,
     mappings_cdm,
+    named,
 )
 from oaklib.datamodels.vocabulary import (
     HAS_DBXREF,
@@ -52,7 +55,7 @@ def test_a_one_to_one_mapping_is_an_exact_match(adapter) -> None:
     mappings = list(adapter.sssom_mappings([curie(UNIQUE_SOURCE)]))
 
     assert summary(mappings) == {
-        (curie(UNIQUE_SOURCE), SKOS_EXACT_MATCH, curie(UNIQUE_STANDARD)),
+        (named(UNIQUE_SOURCE), SKOS_EXACT_MATCH, named(UNIQUE_STANDARD)),
         (curie(UNIQUE_SOURCE), HAS_DBXREF, f"ICD10CM:C{UNIQUE_SOURCE}"),
     }
     mapping = next(m for m in mappings if m.predicate_id == SKOS_EXACT_MATCH)
@@ -75,50 +78,50 @@ def test_a_mapping_that_is_not_one_to_one_is_a_close_match_with_its_cardinality(
         }
 
     assert cardinalities(SPLIT_SOURCE) == {
-        curie(SPLIT_A): (SKOS_CLOSE_MATCH, "n:n"),
-        curie(SPLIT_B): (SKOS_CLOSE_MATCH, "1:n"),
+        named(SPLIT_A): (SKOS_CLOSE_MATCH, "n:n"),
+        named(SPLIT_B): (SKOS_CLOSE_MATCH, "1:n"),
     }
-    assert cardinalities(OTHER_SOURCE) == {curie(SPLIT_A): (SKOS_CLOSE_MATCH, "n:1")}
-    assert cardinalities(SPLIT_B) == {curie(SPLIT_SOURCE): (SKOS_CLOSE_MATCH, "n:1")}
-    assert cardinalities(SOURCE_ICD) == {curie(STANDARD): (SKOS_CLOSE_MATCH, "n:1")}
+    assert cardinalities(OTHER_SOURCE) == {named(SPLIT_A): (SKOS_CLOSE_MATCH, "n:1")}
+    assert cardinalities(SPLIT_B) == {named(SPLIT_SOURCE): (SKOS_CLOSE_MATCH, "n:1")}
+    assert cardinalities(SOURCE_ICD) == {named(STANDARD): (SKOS_CLOSE_MATCH, "n:1")}
 
 
 def test_a_standard_concept_is_the_subject_of_every_mapping_to_it(adapter) -> None:
     assert summary(adapter.sssom_mappings([curie(STANDARD)])) == {
-        (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SOURCE_ICD)),
-        (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SOURCE_READ)),
-        (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SPACED)),
-        (curie(STANDARD), SKOS_RELATED_MATCH, curie(ICDO)),
+        (named(STANDARD), SKOS_CLOSE_MATCH, named(SOURCE_ICD)),
+        (named(STANDARD), SKOS_CLOSE_MATCH, named(SOURCE_READ)),
+        (named(STANDARD), SKOS_CLOSE_MATCH, named(SPACED)),
+        (named(STANDARD), SKOS_RELATED_MATCH, named(ICDO)),
         (curie(STANDARD), HAS_DBXREF, f"SNOMED:C{STANDARD}"),
     }
 
 
 def test_each_kind_of_relationship_has_its_own_predicate(adapter) -> None:
     assert summary(adapter.sssom_mappings([curie(BRAND), curie(ICDO)])) >= {
-        (curie(BRAND), SKOS_CLOSE_MATCH, curie(INGREDIENT)),
-        (curie(ICDO), SKOS_RELATED_MATCH, curie(STANDARD)),
+        (named(BRAND), SKOS_CLOSE_MATCH, named(INGREDIENT)),
+        (named(ICDO), SKOS_RELATED_MATCH, named(STANDARD)),
     }
 
 
 def test_version_lineage_self_maps_and_deprecated_edges_are_not_mappings(adapter) -> None:
     every = summary(adapter.sssom_mappings())
 
-    assert not any(curie(REPLACED) in (s, o) for s, _, o in every if _ != HAS_DBXREF)
-    assert (curie(STANDARD), SKOS_EXACT_MATCH, curie(STANDARD)) not in every
-    assert (curie(SOURCE_READ), SKOS_EXACT_MATCH, curie(REPLACED)) not in every
+    assert not any(named(REPLACED) in (s, o) for s, _, o in every if _ != HAS_DBXREF)
+    assert (named(STANDARD), SKOS_EXACT_MATCH, named(STANDARD)) not in every
+    assert (named(SOURCE_READ), SKOS_EXACT_MATCH, named(REPLACED)) not in every
 
 
 def test_a_vocabulary_code_gives_the_mappings_of_its_concept(adapter) -> None:
     by_code = summary(adapter.sssom_mappings([f"ICD10CM:C{SOURCE_ICD}"]))
 
     assert by_code == summary(adapter.sssom_mappings([curie(SOURCE_ICD)]))
-    assert (curie(SOURCE_ICD), SKOS_CLOSE_MATCH, curie(STANDARD)) in by_code
+    assert (named(SOURCE_ICD), SKOS_CLOSE_MATCH, named(STANDARD)) in by_code
 
 
 def test_a_vocabulary_that_is_not_a_curie_prefix_gets_a_safe_one(adapter) -> None:
     mappings = list(adapter.sssom_mappings([curie(SPACED)]))
 
-    assert (curie(SPACED), HAS_DBXREF, f"Nebraska_Lexicon:C{SPACED}") in summary(mappings)
+    assert (curie(SPACED), HAS_DBXREF, named(SPACED)) in summary(mappings)
     assert {m.subject_source for m in mappings} == {
         adapter.codec.vocabulary_curie("Nebraska Lexicon")
     }
@@ -131,13 +134,13 @@ def test_a_vocabulary_that_is_not_a_curie_prefix_gets_a_safe_one(adapter) -> Non
         adapter.codec.vocabulary_curie("Nebraska Lexicon"),
     ):
         assert summary(adapter.sssom_mappings([curie(STANDARD)], source=source)) == {
-            (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SPACED))
+            (named(STANDARD), SKOS_CLOSE_MATCH, named(SPACED))
         }
 
 
 def test_mappings_can_be_limited_to_a_vocabulary(adapter) -> None:
     assert summary(adapter.sssom_mappings([curie(STANDARD)], source="Read")) == {
-        (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SOURCE_READ))
+        (named(STANDARD), SKOS_CLOSE_MATCH, named(SOURCE_READ))
     }
 
 
@@ -146,26 +149,26 @@ def test_every_mapping_is_listed_in_both_directions_with_the_cross_references_in
 ) -> None:
     every = summary(adapter.sssom_mappings())
 
-    assert (curie(SOURCE_ICD), SKOS_CLOSE_MATCH, curie(STANDARD)) in every
-    assert (curie(STANDARD), SKOS_CLOSE_MATCH, curie(SOURCE_ICD)) in every
+    assert (named(SOURCE_ICD), SKOS_CLOSE_MATCH, named(STANDARD)) in every
+    assert (named(STANDARD), SKOS_CLOSE_MATCH, named(SOURCE_ICD)) in every
     assert (curie(STANDARD), HAS_DBXREF, f"SNOMED:C{STANDARD}") in every
     assert (curie(SOURCE_ICD), HAS_DBXREF, f"ICD10CM:C{SOURCE_ICD}") not in every
 
 
 def test_mappings_by_source(adapter) -> None:
     assert summary(adapter.sssom_mappings_by_source("RxNorm")) == {
-        (curie(BRAND), SKOS_CLOSE_MATCH, curie(INGREDIENT)),
-        (curie(INGREDIENT), SKOS_CLOSE_MATCH, curie(BRAND)),
+        (named(BRAND), SKOS_CLOSE_MATCH, named(INGREDIENT)),
+        (named(INGREDIENT), SKOS_CLOSE_MATCH, named(BRAND)),
         (curie(INGREDIENT), HAS_DBXREF, f"RxNorm:C{INGREDIENT}"),
     }
 
 
 def test_simple_mappings(adapter) -> None:
     assert set(adapter.simple_mappings_by_curie(curie(SOURCE_ICD))) == {
-        (SKOS_CLOSE_MATCH, curie(STANDARD)),
+        (SKOS_CLOSE_MATCH, named(STANDARD)),
         (HAS_DBXREF, f"ICD10CM:C{SOURCE_ICD}"),
     }
-    assert (curie(BRAND), SKOS_CLOSE_MATCH, curie(INGREDIENT)) in set(
+    assert (curie(BRAND), SKOS_CLOSE_MATCH, named(INGREDIENT)) in set(
         adapter.simple_mappings([curie(BRAND)])
     )
 
@@ -177,7 +180,7 @@ def test_the_cross_reference_is_not_an_alias(adapter) -> None:
 def test_transitive_mappings_go_from_a_source_concept_to_its_standard_concepts(adapter) -> None:
     mappings = list(adapter.get_transitive_mappings_by_curie(curie(UNIQUE_SOURCE)))
 
-    assert summary(mappings) == {(curie(UNIQUE_SOURCE), SKOS_EXACT_MATCH, curie(UNIQUE_STANDARD))}
+    assert summary(mappings) == {(named(UNIQUE_SOURCE), SKOS_EXACT_MATCH, named(UNIQUE_STANDARD))}
     assert {m.subject_source for m in mappings} == {adapter.codec.vocabulary_curie("ICD10CM")}
     assert {m.object_source for m in mappings} == {adapter.codec.vocabulary_curie("SNOMED")}
     assert {str(m.mapping_cardinality) for m in mappings} == {"1:1"}
@@ -187,12 +190,12 @@ def test_a_transitive_mapping_that_is_not_one_to_one_is_a_close_match(adapter) -
     mappings = list(adapter.get_transitive_mappings_by_curie(curie(SPLIT_SOURCE)))
 
     assert summary(mappings) == {
-        (curie(SPLIT_SOURCE), SKOS_CLOSE_MATCH, curie(SPLIT_A)),
-        (curie(SPLIT_SOURCE), SKOS_CLOSE_MATCH, curie(SPLIT_B)),
+        (named(SPLIT_SOURCE), SKOS_CLOSE_MATCH, named(SPLIT_A)),
+        (named(SPLIT_SOURCE), SKOS_CLOSE_MATCH, named(SPLIT_B)),
     }
     assert {m.object_id: str(m.mapping_cardinality) for m in mappings} == {
-        curie(SPLIT_A): "n:n",
-        curie(SPLIT_B): "1:n",
+        named(SPLIT_A): "n:n",
+        named(SPLIT_B): "1:n",
     }
 
 
@@ -240,3 +243,17 @@ def test_the_placeholder_start_date_does_not_date_a_mapping(adapter) -> None:
 
     assert placeholder.mapping_date is None
     assert dated.mapping_date == START.isoformat()
+
+
+def test_a_code_that_several_concepts_share_is_named_by_the_omop_curie(adapter) -> None:
+    mappings = summary(adapter.sssom_mappings([curie(SHARED_SOURCE)]))
+
+    assert (named(SHARED_SOURCE), SKOS_EXACT_MATCH, curie(SHARED_STANDARD)) in mappings
+
+
+def test_a_mapping_names_a_concept_in_a_form_the_adapter_resolves_back(adapter) -> None:
+    for mapping in adapter.sssom_mappings():
+        if mapping.predicate_id == HAS_DBXREF:
+            continue
+        for name in (mapping.subject_id, mapping.object_id):
+            assert adapter.codec.resolve_concept(name) is not None, name
