@@ -8,6 +8,7 @@ from fixtures.chain_cdm import HOLDER, HOLDER_LEAF, HOLDER_MIDDLE, chain_cdm
 from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.queries import q_ancestors, q_descendants
 
 
 @pytest.fixture(scope="module")
@@ -46,3 +47,12 @@ def test_the_ancestors_and_descendants_are_those_of_the_ohdsi_ancestry(kg) -> No
     assert kg.descendants(HOLDER) == tuple(
         sorted(kg.ohdsi_ancestry([HOLDER], HierarchyDirection.DOWN)[HOLDER])
     )
+
+
+def test_the_ancestor_and_descendant_queries_return_the_ids_of_the_table(kg) -> None:
+    with kg.session_factory() as session:
+        ancestors = set(session.execute(q_ancestors(HOLDER_LEAF)).scalars())
+        descendants = set(session.execute(q_descendants(HOLDER)).scalars())
+
+    assert ancestors == {HOLDER, HOLDER_MIDDLE}
+    assert descendants == {HOLDER_MIDDLE, HOLDER_LEAF}
