@@ -525,6 +525,16 @@ def q_ohdsi_ancestry(concept_ids: tuple[int, ...], direction: HierarchyDirection
     ).where(near.in_(concept_ids), near != far)
 
 
+def q_ancestors(concept_id: int) -> Select:
+    """Query the ids of the ancestors of a concept in ``concept_ancestor``, at any level but the concept itself."""
+    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.UP).subquery().c.other)
+
+
+def q_descendants(concept_id: int) -> Select:
+    """Query the ids of the descendants of a concept in ``concept_ancestor``, at any level but the concept itself."""
+    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.DOWN).subquery().c.other)
+
+
 def q_closure(
     concept_ids: tuple[int, ...], direction: HierarchyDirection, edge_filter: EdgeFilter
 ) -> Select:
