@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 from fixtures.chain_cdm import HOLDER, HOLDER_LEAF, HOLDER_MIDDLE, chain_cdm
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
 
@@ -32,8 +33,16 @@ def test_the_strict_hierarchy_is_asked_for_with_isa_only(kg) -> None:
     assert kg.descendants(HOLDER, isa_only=True) == (HOLDER_MIDDLE, HOLDER_LEAF)
 
 
-def test_an_unknown_concept_has_no_strict_ancestors(kg) -> None:
+@pytest.mark.parametrize("isa_only", [True, False])
+def test_an_unknown_concept_has_no_ancestors_or_descendants(kg, isa_only) -> None:
     with pytest.raises(UnknownConceptError):
-        kg.ancestors(999999, isa_only=True)
+        kg.ancestors(999999, isa_only=isa_only)
+    with pytest.raises(UnknownConceptError):
+        kg.descendants(999999, isa_only=isa_only)
 
-    assert kg.ancestors(999999) == ()
+
+def test_the_ancestors_and_descendants_are_those_of_the_ohdsi_ancestry(kg) -> None:
+    assert kg.ancestors(HOLDER_LEAF) == tuple(sorted(kg.ohdsi_ancestry([HOLDER_LEAF])[HOLDER_LEAF]))
+    assert kg.descendants(HOLDER) == tuple(
+        sorted(kg.ohdsi_ancestry([HOLDER], HierarchyDirection.DOWN)[HOLDER])
+    )

@@ -26,13 +26,11 @@ from ..model.nodes import (
 # Local Application Imports
 from ..model.scope import ACTIVE_CONCEPTS, restricted_to_ids
 from ..queries import (
-    q_ancestors,
     q_children,
     q_closure,
     q_concept_num_ancestors,
     q_concept_potential_ancestor,
     q_concept_potential_ancestors_batch,
-    q_descendants,
     q_entities,
     q_ohdsi_ancestry,
     q_parents,
@@ -162,7 +160,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         isa_only : bool
             If True, the ancestors are those of the strict ``Is a`` hierarchy, see
             :meth:`closure`. Otherwise they are its ancestors in the ``concept_ancestor``
-            table, which hold classification and cohort ancestry besides ``Is a``.
+            table, read by :meth:`ohdsi_ancestry`, which also holds classification and cohort
+            ancestry.
 
         Returns
         -------
@@ -172,12 +171,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         Raises
         ------
         UnknownConceptError
-            If ``isa_only`` is True and the concept does not exist.
+            If the concept does not exist.
         """
         if isa_only:
             return tuple(sorted(self.closure([concept_id])[concept_id]))
-        with self.session_factory() as session:
-            return tuple(sorted(session.execute(q_ancestors(concept_id)).scalars()))
+        return tuple(sorted(self.ohdsi_ancestry([concept_id], HierarchyDirection.UP)[concept_id]))
 
     def descendants(self, concept_id: int, isa_only: bool = False) -> tuple[int, ...]:
         """
@@ -190,7 +188,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         isa_only : bool
             If True, the descendants are those of the strict ``Is a`` hierarchy, see
             :meth:`closure`. Otherwise they are its descendants in the ``concept_ancestor``
-            table, which hold classification and cohort ancestry besides ``Is a``.
+            table, read by :meth:`ohdsi_ancestry`, which also holds classification and cohort
+            ancestry.
 
         Returns
         -------
@@ -200,12 +199,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         Raises
         ------
         UnknownConceptError
-            If ``isa_only`` is True and the concept does not exist.
+            If the concept does not exist.
         """
         if isa_only:
             return tuple(sorted(self.closure([concept_id], HierarchyDirection.DOWN)[concept_id]))
-        with self.session_factory() as session:
-            return tuple(sorted(session.execute(q_descendants(concept_id)).scalars()))
+        return tuple(sorted(self.ohdsi_ancestry([concept_id], HierarchyDirection.DOWN)[concept_id]))
 
     def closure(
         self,
