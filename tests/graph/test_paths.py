@@ -9,10 +9,10 @@ from fixtures.helpers import graph_path
 from fixtures.hierarchy_cdm import (
     CANCER,
     DISEASE,
+    HIDDEN,
     LUNG,
     LUNG_CANCER,
     ORPHAN,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     hierarchy_cdm,
@@ -69,7 +69,7 @@ def test_max_depth_bounds_the_length_of_a_path(search) -> None:
     assert search(LUNG_CANCER, DISEASE, edge_filter=IS_A_FILTER, max_depth=0) == []
     assert search(LUNG_CANCER, OUTER_ROOT, edge_filter=IS_A_FILTER, max_depth=2) == []
     assert _routes(search(LUNG_CANCER, OUTER_ROOT, edge_filter=IS_A_FILTER, max_depth=3)) == [
-        (LUNG_CANCER, CANCER, OUTDATED, OUTER_ROOT)
+        (LUNG_CANCER, CANCER, HIDDEN, OUTER_ROOT)
     ]
 
 
