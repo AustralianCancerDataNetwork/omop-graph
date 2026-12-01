@@ -48,10 +48,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.sql import ColumnElement, Select
 
-from ..extensions.omop_alchemy import HierarchyDirection, RelationshipMapping
-from .edges import EdgeFilter
-from .scope import ACTIVE_CONCEPTS, _apply_scope, limited
-from .statistics import Grouping
+from ..extensions.relationship_classification import HierarchyDirection
+from .model.counts import Grouping
+from .model.edges import EdgeFilter
+from .model.scope import ACTIVE_CONCEPTS, _apply_scope, limited
 
 
 def _concept_has_standardness_expr():
@@ -491,13 +491,6 @@ def q_children(concept_id: int) -> Select:
     )
 
 
-def q_ancestors(concept_id: int) -> Select:
-    """Query all ancestors."""
-    return select(Concept_Ancestor.ancestor_concept_id).where(
-        Concept_Ancestor.descendant_concept_id == concept_id
-    )
-
-
 def _between_active_concepts(
     stmt: Select, edge_filter: EdgeFilter, *ends: InstrumentedAttribute
 ) -> Select:
@@ -530,6 +523,16 @@ def q_ohdsi_ancestry(concept_ids: tuple[int, ...], direction: HierarchyDirection
         Concept_Ancestor.min_levels_of_separation,
         Concept_Ancestor.max_levels_of_separation,
     ).where(near.in_(concept_ids), near != far)
+
+
+def q_ancestors(concept_id: int) -> Select:
+    """Query the ids of the ancestors of a concept in ``concept_ancestor``, at any level but the concept itself."""
+    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.UP).subquery().c.other)
+
+
+def q_descendants(concept_id: int) -> Select:
+    """Query the ids of the descendants of a concept in ``concept_ancestor``, at any level but the concept itself."""
+    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.DOWN).subquery().c.other)
 
 
 def q_closure(
@@ -953,10 +956,4 @@ def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
         .where(Concept.concept_id.in_(concept_ids))
         .where(Concept_Ancestor.min_levels_of_separation > 0)
         .group_by(Concept.concept_id)
-    )
-
-
-def q_relationship_class(relationship_id: str) -> Select:
-    return select(RelationshipMapping.predicate_kind).where(
-        RelationshipMapping.relationship_id == relationship_id
     )

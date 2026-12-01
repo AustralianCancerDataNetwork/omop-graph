@@ -13,10 +13,10 @@ from fixtures.hierarchy_cdm import (
 )
 from omop_alchemy.cdm.query import ConceptFilter
 
-from omop_graph.extensions.omop_alchemy import HierarchyDirection
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.nodes import AncestryLevels
+from omop_graph.graph.model.nodes import AncestryLevels
 
 
 @pytest.fixture(scope="module")
