@@ -1,7 +1,7 @@
 """Checks that the adapter honours the oaklib interfaces it claims.
 
 Every method that raises ``NotImplementedError``, whatever the arguments, in a claimed oaklib
-interface must be implemented by the adapter or registered in ``UNSUPPORTED``. An override
+interface must be implemented by the adapter or marked with ``unsupported``. An override
 that falls back to ``super()`` of a method that raises is not an implementation.
 """
 
@@ -20,9 +20,10 @@ from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.oaklib_interface._compliance import (
     claimed_interface_classes,
     unclaimed_interface_names,
+    unsupported_methods,
 )
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
-from omop_graph.oaklib_interface.unsupported import NOT_CLAIMED, UNSUPPORTED
+from omop_graph.oaklib_interface.unsupported import NOT_CLAIMED
 
 CLAIMED = tuple(claimed_interface_classes().values())
 
@@ -136,7 +137,7 @@ def test_methods_that_raise_in_oaklib_are_implemented_or_registered(
         pytest.skip(AUDITED_GUARDS[key])
     override = inspect.getattr_static(OMOPAlchemyImplementation, name)
     function = override.fget if isinstance(override, property) else override
-    registered = any(entry.partition("(")[0] == key for entry in UNSUPPORTED)
+    registered = key in {f"{m.interface}.{m.method}" for m in unsupported_methods()}
 
     assert registered or function is not vars(interface)[name]
     assert registered or not _raises_not_implemented(function)
@@ -164,16 +165,19 @@ def test_every_oaklib_interface_is_implemented_or_listed_with_a_reason() -> None
     assert unclaimed_interface_names() == set(NOT_CLAIMED)
 
 
-def test_every_unsupported_method_belongs_to_an_implemented_interface() -> None:
+def test_every_unsupported_method_belongs_to_an_implemented_interface_or_a_listed_one() -> None:
     claimed = claimed_interface_classes()
 
-    for key in UNSUPPORTED:
-        interface, _, method = key.partition("(")[0].partition(".")
-        assert hasattr(claimed[interface], method), key
+    for method in unsupported_methods():
+        assert method.interface in claimed or method.interface in NOT_CLAIMED, method.label
 
 
 def test_the_compliance_tables_list_the_registries() -> None:
     markdown = docs_macros()["oaklib_compliance"]()
 
-    assert all(f"`{key}`" in markdown for key in UNSUPPORTED)
+    assert all(
+        f"`{method.label}`" in markdown
+        for method in unsupported_methods()
+        if method.interface not in NOT_CLAIMED
+    )
     assert all(f"`{name}`" in markdown for name in NOT_CLAIMED)

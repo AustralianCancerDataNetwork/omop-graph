@@ -15,7 +15,7 @@ from omop_graph.graph.scope import (
 from omop_graph.graph.statistics import ConceptCounts, SynonymCounts
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 
 class OMOPSummaryStatisticsInterface(OMOPBasicOntologyInterface, SummaryStatisticsInterface):
@@ -143,6 +143,6 @@ class OMOPSummaryStatisticsInterface(OMOPBasicOntologyInterface, SummaryStatisti
         self._add_derived_statistics(statistics)
         return statistics
 
-    def summary_statistic_description(self, metric: str) -> str:
+    @unsupported("No data dictionary of the statistics is bundled.")
+    def summary_statistic_description(self, *args, **kwargs):
         """Not supported, no data dictionary of the statistics is bundled."""
-        raise OMOPUnsupportedError("SummaryStatisticsInterface.summary_statistic_description")

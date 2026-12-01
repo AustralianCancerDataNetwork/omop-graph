@@ -29,7 +29,7 @@ from omop_graph.graph.edges import EdgeFilter
 from omop_graph.graph.language import OMOPLanguage
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 
 class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
@@ -284,6 +284,12 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         """
         yield from self._walk(start_curies, predicates, reflexive, method, HierarchyDirection.DOWN)
 
+    @unsupported(
+        "Listing every path between two concepts is unbounded in the Is a hierarchy. "
+        "Ask for the shortest paths, which is the default.",
+        when="shortest=False",
+        applies=lambda self, shortest, **_: not shortest,
+    )
     def paths(
         self,
         start_curies: CURIE | list[CURIE],
@@ -301,8 +307,6 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         OMOPUnsupportedError
             If shortest is False, since every path between two concepts is unbounded.
         """
-        if not shortest:
-            raise OMOPUnsupportedError("OboGraphInterface.paths(shortest=False)")
         return super().paths(
             start_curies,
             target_curies,

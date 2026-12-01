@@ -17,7 +17,7 @@ from oaklib.interfaces.text_annotator_interface import nen_annotation
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 from omop_graph.reasoning.grounding import GroundingConstraints, ground_term
 from omop_graph.reasoning.resolvers.resolver_pipeline import ResolverPipeline
 
@@ -67,6 +67,14 @@ class OMOPTextAnnotatorInterface(OMOPBaseInterface, TextAnnotatorInterface):
             raise ValueError(f"parent_ids entry {parent!r} names no concept.")
         return concept_id
 
+    @unsupported(
+        "Only whole-text grounding is supported, so set matches_whole_text. "
+        "Spans within a longer text are not annotated.",
+        when="matches_whole_text=False",
+        applies=lambda self, configuration, **_: (
+            not (configuration or TextAnnotationConfiguration()).matches_whole_text
+        ),
+    )
     def annotate_text(
         self,
         text: str,
@@ -110,10 +118,6 @@ class OMOPTextAnnotatorInterface(OMOPBaseInterface, TextAnnotatorInterface):
         """
         if configuration is None:
             configuration = TextAnnotationConfiguration()
-        if not configuration.matches_whole_text:
-            raise OMOPUnsupportedError(
-                "TextAnnotatorInterface.annotate_text(matches_whole_text=False)"
-            )
 
         ignored = [
             field for field in self.IGNORED_ANNOTATION_FIELDS if getattr(configuration, field)

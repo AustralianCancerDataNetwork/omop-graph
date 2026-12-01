@@ -20,7 +20,7 @@ from omop_graph.graph.nodes import ConceptView, MappingCardinality, MappingView
 from omop_graph.graph.scope import narrowed_to_vocabularies
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 
 class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderInterface):
@@ -237,5 +237,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 mapping_cardinality=cardinalities[other].value,
             )
 
-    def get_mapping_clusters(self, *args, **kwargs):
-        raise OMOPUnsupportedError("MappingProviderInterface.get_mapping_clusters")
+    @unsupported(
+        "Clustering the mappings loads all of them into memory, about 20 million in an Athena "
+        "release. Use get_transitive_mappings_by_curie for one concept."
+    )
+    def get_mapping_clusters(self, *args, **kwargs): ...

@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
 from functools import cached_property
 from itertools import islice
-from typing import overload
+from typing import ClassVar, overload
 
 from oaklib.datamodels.vocabulary import (
     DEPRECATED_PREDICATE,
@@ -39,9 +39,7 @@ from omop_graph.graph.nodes import ConceptView, Standardness
 from omop_graph.graph.scope import STANDARD_CONCEPTS, every_concept, narrowed_to_vocabularies
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
-from omop_graph.oaklib_interface.unsupported import (
-    OMOPUnsupportedPropertyError,
-)
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 logger = logging.getLogger(__name__)
 
@@ -671,13 +669,18 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             )
         )
 
-    @property
-    def edge_index(self):
-        raise OMOPUnsupportedPropertyError("BasicOntologyInterface.edge_index")
+    _NO_EDGE_INDEX: ClassVar[str] = (
+        "Building the edge index loads every concept relationship into memory. "
+        "Use relationships(), with include_entailed for entailed ones, and filters instead."
+    )
 
     @property
-    def entailed_edge_index(self):
-        raise OMOPUnsupportedPropertyError("BasicOntologyInterface.entailed_edge_index")
+    @unsupported(_NO_EDGE_INDEX, attribute=True)
+    def edge_index(self): ...
+
+    @property
+    @unsupported(_NO_EDGE_INDEX, attribute=True)
+    def entailed_edge_index(self): ...
 
     def hierarchical_parents(self, curie: CURIE, isa_only: bool = False) -> list[CURIE]:
         """

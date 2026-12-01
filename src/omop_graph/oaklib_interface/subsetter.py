@@ -2,13 +2,12 @@
 
 from collections.abc import Iterator
 
-from oaklib.interfaces.basic_ontology_interface import BasicOntologyInterface
-from oaklib.interfaces.subsetter_interface import SubsetStrategy, SubsetterInterface
+from oaklib.interfaces.subsetter_interface import SubsetterInterface
 from oaklib.types import CURIE, PRED_CURIE
 
 from omop_graph.graph.edges import EdgeFilter
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 
 class OMOPSubsetterInterface(OMOPBasicOntologyInterface, SubsetterInterface):
@@ -19,11 +18,12 @@ class OMOPSubsetterInterface(OMOPBasicOntologyInterface, SubsetterInterface):
     An ontology subset cannot be extracted, since it would need an in-memory ontology.
     """
 
-    def extract_subset_ontology(
-        self, seed_curies: list[CURIE], strategy: SubsetStrategy | None = None
-    ) -> BasicOntologyInterface:
+    @unsupported(
+        "Extracting a subset ontology needs an in-memory ontology. "
+        "Use gap_fill_relationships, or extract_gap_filled_graph for a graph."
+    )
+    def extract_subset_ontology(self, *args, **kwargs):
         """Not supported, the subset would need an in-memory ontology."""
-        raise OMOPUnsupportedError("SubsetterInterface.extract_subset_ontology")
 
     def gap_fill_relationships(
         self, seed_curies: list[CURIE], predicates: list[PRED_CURIE] | None = None

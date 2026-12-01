@@ -8,8 +8,8 @@ def define_env(env):
     @env.macro
     def oaklib_compliance() -> str:
         """The tables of implemented, unsupported and unimplemented oaklib interfaces."""
-        from omop_graph.oaklib_interface._compliance import claimed_interfaces
-        from omop_graph.oaklib_interface.unsupported import NOT_CLAIMED, UNSUPPORTED
+        from omop_graph.oaklib_interface._compliance import claimed_interfaces, unsupported_methods
+        from omop_graph.oaklib_interface.unsupported import NOT_CLAIMED
 
         lines = [
             "#### Implemented interfaces",
@@ -25,7 +25,11 @@ def define_env(env):
             "",
             "| Method | Reason |",
             "| --- | --- |",
-            *(f"| `{method}` | {reason} |" for method, reason in sorted(UNSUPPORTED.items())),
+            *(
+                f"| `{method.label}` | {method.reason} |"
+                for method in unsupported_methods()
+                if method.interface not in NOT_CLAIMED
+            ),
             "",
             "#### Interfaces that are not implemented",
             "",

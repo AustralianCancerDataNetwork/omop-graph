@@ -1,6 +1,7 @@
 """The semantic similarity interface over the OMOP knowledge graph."""
 
 from collections.abc import Callable, Iterable, Iterator
+from typing import ClassVar
 
 from oaklib.datamodels.similarity import (
     InformationContentCorpusEnum,
@@ -13,7 +14,7 @@ from oaklib.interfaces.semsim_interface import SemanticSimilarityInterface
 from oaklib.types import CURIE, PRED_CURIE
 
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
-from omop_graph.oaklib_interface.unsupported import OMOPUnsupportedError
+from omop_graph.oaklib_interface.unsupported import unsupported
 
 
 class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimilarityInterface):
@@ -125,13 +126,17 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         """Yield the common descendants of two concepts."""
         yield from self._pair_curies(self.kg.common_descendants, subject, object)
 
+    _IC_COMPUTED: ClassVar[str] = (
+        "Information content is computed from the Is a hierarchy, so scores cannot be loaded or set."
+    )
+
+    @unsupported(_IC_COMPUTED)
     def load_information_content_scores(self, source: str) -> None:
         """Not supported, the information content is computed from the hierarchy."""
-        raise OMOPUnsupportedError("SemanticSimilarityInterface.load_information_content_scores")
 
+    @unsupported(_IC_COMPUTED)
     def set_information_content_scores(self, scores: Iterable[tuple[CURIE, float]]) -> None:
         """Not supported, the information content is computed from the hierarchy."""
-        raise OMOPUnsupportedError("SemanticSimilarityInterface.set_information_content_scores")
 
     def information_content_method(
         self,
