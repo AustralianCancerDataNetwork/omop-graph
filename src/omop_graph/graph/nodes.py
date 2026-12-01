@@ -102,7 +102,7 @@ class MappingCardinality(StrEnum):
 @dataclass(frozen=True)
 class MappingView:
     """
-    A concept relationship together with the vocabularies of its two concepts.
+    A concept relationship together with the vocabularies, codes and names of its two concepts.
 
     Parameters
     ----------
@@ -122,6 +122,10 @@ class MappingView:
         The code of the subject concept in its vocabulary.
     object_code : str
         The code of the object concept in its vocabulary.
+    subject_name : str
+        The name of the subject concept.
+    object_name : str
+        The name of the object concept.
     cardinality : MappingCardinality
         Counted from the valid relationships of the same id in the connected database, so
         on a subset of the CDM it is relative to the rows that subset holds.
@@ -135,6 +139,8 @@ class MappingView:
     object_source: str
     subject_code: str
     object_code: str
+    subject_name: str
+    object_name: str
     cardinality: MappingCardinality
 
 

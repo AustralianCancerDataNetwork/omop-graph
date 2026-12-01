@@ -105,19 +105,21 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 
 | OMOP relationship | SSSOM predicate |
 | --- | --- |
-| Identity, exact equivalence (`Maps to`, `Mapped from`) | `skos:exactMatch` when one to one, otherwise `skos:closeMatch` |
-| Identity, near equivalence (`Tradename of`) | `skos:closeMatch` |
+| Identity, exact equivalence (`SNOMED - LOINC eq`, the relationships OMOP tags as equivalent) | `skos:exactMatch` when one to one, otherwise `skos:closeMatch` |
+| Identity, near equivalence (`Maps to`, `Mapped from`, `Brand name of`) | `skos:closeMatch` |
 | Association, mapping (`ICDO - SNOMED`) | `skos:relatedMatch` |
 | Concept vocabulary and code | `oio:hasDbXref` |
 
+* `Maps to` is a close match even when it is one to one. It says which standard concept stands for the source code, and that concept is often broader or narrower than the code.
 * Version lineage such as `Concept replaced by` is not a mapping, and neither is a concept mapped to itself or the value family such as `Maps to value`, which only completes a `Maps to`.
 * Every mapping states its `mapping_cardinality`, `1:1`, `1:n`, `n:1` or `n:n`. It is counted from the valid relationships of the same id in the connected database, so on a subset of the CDM it is relative to the rows that subset holds. A concept that maps to several concepts, or shares its target with others, is not equivalent to one of them alone, so only a `1:1` mapping is `skos:exactMatch`.
+* Each mapping is labelled with the names of its two concepts, so `runoak normalize` prints them. A cross-reference is labelled with the concept only, since its object is a code.
 * OMOP stores each pair in both directions, so a standard concept has a mapping to every source concept that maps to it. Without concepts, `sssom_mappings` lists both directions of each pair.
 * The justification is `semapv:UnspecifiedMatching`, since OMOP does not record how a mapping was made. The date is when the relationship became valid, and is left out when it is Athena's placeholder `1970-01-01`. The comment names the OMOP relationship. The `subject_source` and `object_source` are the CURIEs of the vocabulary concepts of the two vocabularies, as `ontologies` lists them.
 * A source or code can use a vocabulary id that is not a valid CURIE prefix, such as `Nebraska Lexicon`. In a code it is written `Nebraska_Lexicon`. Either spelling, or the CURIE of the vocabulary concept, is accepted as a `source`.
 * The cross-reference is a mapping only, so it is not in `entity_alias_map`. It can be looked up from the concept or from `vocabulary_id:concept_code`.
 * Mappings are not limited to the adapter's `concept_filter`.
-* `get_transitive_mappings_by_curie` follows exact equivalence from a non-standard concept to the standard concepts it maps to, as `skos:exactMatch` when one to one and `skos:closeMatch` otherwise, and a standard concept has none. OMOP maps many concepts to one and stores each mapping in both directions, so following them both ways would join every concept that shares a target, and the result would be most of a vocabulary. `get_mapping_clusters` is unsupported since it would load about 20 million mappings.
+* `get_transitive_mappings_by_curie` follows `Maps to` from a non-standard concept to the standard concepts it maps to, as `skos:closeMatch`, and a standard concept has none. OMOP maps many concepts to one and stores each mapping in both directions, so following them both ways would join every concept that shares a target, and the result would be most of a vocabulary. `get_mapping_clusters` is unsupported since it would load about 20 million mappings.
 
 ### Similarity and embeddings
 The similarity methods wrap [the graph's](../graph/kg.md#structural-similarity), and follow `rdfs:subClassOf` only, so a `predicates` argument must be empty or name it. Information content is computed from the hierarchy, so scores cannot be loaded or set.

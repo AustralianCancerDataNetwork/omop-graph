@@ -41,6 +41,9 @@ IS_A_RELATIONSHIP_ID = "Is a"
 REPLACED_BY_RELATIONSHIP_ID = "Concept replaced by"
 """The relationship id from a deprecated concept to the concept that replaces it."""
 
+MAPS_TO_RELATIONSHIP_ID = "Maps to"
+"""The relationship id from a non-standard concept to the standard concept that stands for it."""
+
 
 @dataclass(frozen=True)
 class EdgeFilter:

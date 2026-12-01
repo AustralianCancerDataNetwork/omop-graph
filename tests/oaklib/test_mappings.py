@@ -9,6 +9,11 @@ from fixtures.cdm_builders import START
 from fixtures.helpers import curie
 from fixtures.mappings_cdm import (
     BRAND,
+    EQ_ONE,
+    EQ_ONE_TARGET,
+    EQ_SPLIT,
+    EQ_SPLIT_A,
+    EQ_SPLIT_B,
     ICDO,
     INGREDIENT,
     OTHER_SOURCE,
@@ -51,22 +56,61 @@ def summary(mappings) -> set[tuple[str, str, str]]:
     return {(m.subject_id, m.predicate_id, m.object_id) for m in mappings}
 
 
-def test_a_one_to_one_mapping_is_an_exact_match(adapter) -> None:
-    mappings = list(adapter.sssom_mappings([curie(UNIQUE_SOURCE)]))
+def test_a_one_to_one_equivalence_is_an_exact_match(adapter) -> None:
+    mappings = list(adapter.sssom_mappings([curie(EQ_ONE)]))
 
     assert summary(mappings) == {
-        (named(UNIQUE_SOURCE), SKOS_EXACT_MATCH, named(UNIQUE_STANDARD)),
-        (curie(UNIQUE_SOURCE), HAS_DBXREF, f"ICD10CM:C{UNIQUE_SOURCE}"),
+        (named(EQ_ONE), SKOS_EXACT_MATCH, named(EQ_ONE_TARGET)),
+        (curie(EQ_ONE), HAS_DBXREF, f"SNOMED:C{EQ_ONE}"),
     }
     mapping = next(m for m in mappings if m.predicate_id == SKOS_EXACT_MATCH)
     assert (mapping.subject_source, mapping.object_source) == (
-        adapter.codec.vocabulary_curie("ICD10CM"),
         adapter.codec.vocabulary_curie("SNOMED"),
+        adapter.codec.vocabulary_curie("LOINC"),
     )
     assert mapping.mapping_justification == SEMAPV.UnspecifiedMatching.value
     assert mapping.mapping_date == START.isoformat()
     assert str(mapping.mapping_cardinality) == "1:1"
+    assert mapping.comment == "OMOP relationship SNOMED - LOINC eq"
+
+
+def test_maps_to_is_a_close_match_even_when_it_is_one_to_one(adapter) -> None:
+    mappings = list(adapter.sssom_mappings([curie(UNIQUE_SOURCE)]))
+
+    assert summary(mappings) == {
+        (named(UNIQUE_SOURCE), SKOS_CLOSE_MATCH, named(UNIQUE_STANDARD)),
+        (curie(UNIQUE_SOURCE), HAS_DBXREF, f"ICD10CM:C{UNIQUE_SOURCE}"),
+    }
+    mapping = next(m for m in mappings if m.predicate_id == SKOS_CLOSE_MATCH)
+    assert str(mapping.mapping_cardinality) == "1:1"
     assert mapping.comment == "OMOP relationship Maps to"
+
+
+def test_a_mapping_is_labelled_with_the_names_of_its_concepts(adapter) -> None:
+    mappings = {m.predicate_id: m for m in adapter.sssom_mappings([curie(UNIQUE_SOURCE)])}
+    transitive = next(adapter.get_transitive_mappings_by_curie(curie(UNIQUE_SOURCE)))
+
+    close = mappings[SKOS_CLOSE_MATCH]
+    assert (close.subject_label, close.object_label) == (
+        f"Concept {UNIQUE_SOURCE}",
+        f"Concept {UNIQUE_STANDARD}",
+    )
+    assert mappings[HAS_DBXREF].subject_label == f"Concept {UNIQUE_SOURCE}"
+    assert (transitive.subject_label, transitive.object_label) == (
+        close.subject_label,
+        close.object_label,
+    )
+
+
+def test_an_equivalence_that_is_not_one_to_one_is_a_close_match(adapter) -> None:
+    mappings = [
+        m for m in adapter.sssom_mappings([curie(EQ_SPLIT)]) if m.predicate_id != HAS_DBXREF
+    ]
+
+    assert {m.object_id: (m.predicate_id, str(m.mapping_cardinality)) for m in mappings} == {
+        named(EQ_SPLIT_A): (SKOS_CLOSE_MATCH, "1:n"),
+        named(EQ_SPLIT_B): (SKOS_CLOSE_MATCH, "1:n"),
+    }
 
 
 def test_a_mapping_that_is_not_one_to_one_is_a_close_match_with_its_cardinality(adapter) -> None:
@@ -107,8 +151,8 @@ def test_version_lineage_self_maps_and_deprecated_edges_are_not_mappings(adapter
     every = summary(adapter.sssom_mappings())
 
     assert not any(named(REPLACED) in (s, o) for s, _, o in every if _ != HAS_DBXREF)
-    assert (named(STANDARD), SKOS_EXACT_MATCH, named(STANDARD)) not in every
-    assert (named(SOURCE_READ), SKOS_EXACT_MATCH, named(REPLACED)) not in every
+    assert (named(STANDARD), SKOS_CLOSE_MATCH, named(STANDARD)) not in every
+    assert (named(SOURCE_READ), SKOS_CLOSE_MATCH, named(REPLACED)) not in every
 
 
 def test_a_vocabulary_code_gives_the_mappings_of_its_concept(adapter) -> None:
@@ -180,13 +224,13 @@ def test_the_cross_reference_is_not_an_alias(adapter) -> None:
 def test_transitive_mappings_go_from_a_source_concept_to_its_standard_concepts(adapter) -> None:
     mappings = list(adapter.get_transitive_mappings_by_curie(curie(UNIQUE_SOURCE)))
 
-    assert summary(mappings) == {(named(UNIQUE_SOURCE), SKOS_EXACT_MATCH, named(UNIQUE_STANDARD))}
+    assert summary(mappings) == {(named(UNIQUE_SOURCE), SKOS_CLOSE_MATCH, named(UNIQUE_STANDARD))}
     assert {m.subject_source for m in mappings} == {adapter.codec.vocabulary_curie("ICD10CM")}
     assert {m.object_source for m in mappings} == {adapter.codec.vocabulary_curie("SNOMED")}
     assert {str(m.mapping_cardinality) for m in mappings} == {"1:1"}
 
 
-def test_a_transitive_mapping_that_is_not_one_to_one_is_a_close_match(adapter) -> None:
+def test_a_transitive_mapping_states_its_cardinality(adapter) -> None:
     mappings = list(adapter.get_transitive_mappings_by_curie(curie(SPLIT_SOURCE)))
 
     assert summary(mappings) == {
@@ -248,7 +292,7 @@ def test_the_placeholder_start_date_does_not_date_a_mapping(adapter) -> None:
 def test_a_code_that_several_concepts_share_is_named_by_the_omop_curie(adapter) -> None:
     mappings = summary(adapter.sssom_mappings([curie(SHARED_SOURCE)]))
 
-    assert (named(SHARED_SOURCE), SKOS_EXACT_MATCH, curie(SHARED_STANDARD)) in mappings
+    assert (named(SHARED_SOURCE), SKOS_CLOSE_MATCH, curie(SHARED_STANDARD)) in mappings
 
 
 def test_a_mapping_names_a_concept_in_a_form_the_adapter_resolves_back(adapter) -> None:

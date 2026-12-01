@@ -602,7 +602,7 @@ def q_mappings(
     concept_ids: tuple[int, ...] | None, edge_filter: EdgeFilter, source: str | None = None
 ) -> tuple[Select, ...]:
     """
-    Query the edges of edge_filter with the vocabularies of their concepts.
+    Query the edges of edge_filter with the vocabularies, codes and names of their concepts.
 
     Parameters
     ----------
@@ -635,6 +635,8 @@ def q_mappings(
                 Object.vocabulary_id.label("object_source"),
                 Subject.concept_code.label("subject_code"),
                 Object.concept_code.label("object_code"),
+                Subject.concept_name.label("subject_name"),
+                Object.concept_name.label("object_name"),
                 _sharing(Concept_Relationship.concept_id_2).label("subjects_of_object"),
                 _sharing(Concept_Relationship.concept_id_1).label("objects_of_subject"),
             )

@@ -42,7 +42,7 @@ def test_the_global_statistics_count_the_concepts_edges_and_synonyms(adapter) ->
     assert statistics.deprecated_class_count == 1
     assert statistics.non_deprecated_class_count == statistics.class_count - 1
     assert statistics.edge_count_by_predicate[MAPS_TO].filtered_count == 9
-    assert statistics.edge_count == 24
+    assert statistics.edge_count == 30
     assert statistics.class_count_with_text_definitions == 0
     assert statistics.synonym_statement_count == 0
 
@@ -51,7 +51,7 @@ def test_a_group_by_vocabulary_has_a_partition_for_each_vocabulary(adapter) -> N
     report = adapter.global_summary_statistics(group_by=OMOPMetadataKey.VOCABULARY)
     whole = adapter.global_summary_statistics().partitions["AllBranches"]
 
-    assert set(report.partitions) == {"SNOMED", "RxNorm"}
+    assert set(report.partitions) == {"SNOMED", "RxNorm", "LOINC"}
     assert sum(p.class_count for p in report.partitions.values()) == whole.class_count
 
 

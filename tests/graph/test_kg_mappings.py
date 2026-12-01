@@ -122,14 +122,17 @@ def test_an_edge_is_listed_for_the_source_on_either_end(kg) -> None:
 
 
 def test_the_predicate_reports_its_mapping_strength(kg) -> None:
-    assert kg.predicate("Maps to").mapping_strength is MappingStrength.EXACT
+    assert kg.predicate("Maps to").mapping_strength is MappingStrength.CLOSE
+    assert kg.predicate("SNOMED - LOINC eq").mapping_strength is MappingStrength.EXACT
     assert kg.predicate("Concept replaced by").mapping_strength is None
 
 
 def test_the_mapping_predicates_are_those_classified_as_mappings(kg) -> None:
     assert kg.mapping_predicates() == {
-        "Maps to": MappingStrength.EXACT,
-        "Mapped from": MappingStrength.EXACT,
+        "Maps to": MappingStrength.CLOSE,
+        "Mapped from": MappingStrength.CLOSE,
+        "SNOMED - LOINC eq": MappingStrength.EXACT,
+        "LOINC - SNOMED eq": MappingStrength.EXACT,
         "Brand name of": MappingStrength.CLOSE,
         "Has brand name": MappingStrength.CLOSE,
         "ICDO - SNOMED": MappingStrength.RELATED,
@@ -137,7 +140,7 @@ def test_the_mapping_predicates_are_those_classified_as_mappings(kg) -> None:
     }
 
 
-def test_a_non_standard_concept_maps_to_the_standard_concepts_by_exact_mappings(kg) -> None:
+def test_a_non_standard_concept_maps_to_the_standard_concepts_by_maps_to(kg) -> None:
     assert kg.standard_mappings([SOURCE_ICD, SOURCE_READ, SPACED]) == {
         SOURCE_ICD: (STANDARD,),
         SOURCE_READ: (STANDARD,),

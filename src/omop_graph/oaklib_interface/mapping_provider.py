@@ -15,7 +15,7 @@ from oaklib.types import CURIE, PRED_CURIE
 from sssom.constants import SEMAPV
 from sssom_schema import Mapping
 
-from omop_graph.graph.edges import EdgeFilter, MappingStrength
+from omop_graph.graph.edges import MAPS_TO_RELATIONSHIP_ID, EdgeFilter, MappingStrength
 from omop_graph.graph.nodes import ConceptView, MappingCardinality, MappingView
 from omop_graph.graph.scope import narrowed_to_vocabularies
 from omop_graph.oaklib_interface.base import as_list
@@ -31,11 +31,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     mapping, and the concept is always its subject. Both ends are named as their vocabulary
     names them, ``vocabulary_id:concept_code``, as oaklib expects of the terms of two
     ontologies. A code that several concepts share is named by the ``OMOP`` CURIE of the
-    concept instead. Either form is accepted wherever a concept is given. Exact equivalence is
-    ``skos:exactMatch`` when it is one to one and ``skos:closeMatch`` otherwise, since a
-    concept that maps to several, or that shares its target, is not equivalent to it alone.
-    Near equivalence is ``skos:closeMatch`` and the association ``skos:relatedMatch``.
-    Every mapping states its ``mapping_cardinality``. Version lineage, such as
+    concept instead. Either form is accepted wherever a concept is given. Exact equivalence,
+    the relationships OMOP tags as equivalent, is ``skos:exactMatch`` when it is one to one
+    and ``skos:closeMatch`` otherwise, since a concept that maps to several, or that shares
+    its target, is not equivalent to it alone. Near equivalence, which includes ``Maps to``, is
+    ``skos:closeMatch`` and the association ``skos:relatedMatch``.
+    Every mapping states its ``mapping_cardinality`` and carries the names of its concepts
+    as labels. Version lineage, such as
     ``Concept replaced by``, and the value family, such as ``Maps to value``, which only
     completes a ``Maps to``, are not mappings. Each pair is stored in both directions, so it
     is a mapping of both concepts.
@@ -101,6 +103,7 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                     self.codec.code_curie(view.vocabulary_id, view.concept_code),
                     vocabulary,
                     vocabulary,
+                    subject_label=view.concept_name,
                 )
 
     def sssom_mappings(
@@ -167,6 +170,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             self.codec.source_curie(edge.object_id, edge.object_source, edge.object_code),
             self.codec.vocabulary_curie(edge.subject_source),
             self.codec.vocabulary_curie(edge.object_source),
+            subject_label=edge.subject_name,
+            object_label=edge.object_name,
             mapping_date=None
             if edge.valid_start_date == self.PLACEHOLDER_DATE
             else edge.valid_start_date,
@@ -187,13 +192,12 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         """
         Yield a mapping to each standard concept a non-standard concept maps to.
 
-        The mapping is ``skos:exactMatch`` when it is one to one and ``skos:closeMatch``
-        otherwise, as in :meth:`sssom_mappings`.
+        The mapping is that of ``Maps to``, as in :meth:`sssom_mappings`.
 
         OMOP stores a mapping in both directions and maps many concepts to one, so
-        following the exact equivalences both ways would join every concept that shares
-        a target. The chain is followed only from a non-standard concept to the standard
-        concepts it maps to, and ends there. A standard concept has none.
+        following ``Maps to`` both ways would join every concept that shares a target. The
+        chain is followed only from a non-standard concept to the standard concepts it
+        maps to, and ends there. A standard concept has none.
 
         Notes
         -----
@@ -209,31 +213,27 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         cardinalities = {
             edge.object_id: edge.cardinality
             for edge in self.kg.mappings(
-                [concept_id],
-                EdgeFilter(
-                    predicate_ids=frozenset(
-                        relationship_id
-                        for relationship_id, strength in self.kg.mapping_predicates().items()
-                        if strength is MappingStrength.EXACT
-                    )
-                ),
+                [concept_id], EdgeFilter(predicate_ids=frozenset({MAPS_TO_RELATIONSHIP_ID}))
             )
         }
         views = {
             view.concept_id: view
             for view in self.kg.concept_views((concept_id, *targets), sort=False)
         }
+        predicate = self._mapping_predicates[MAPS_TO_RELATIONSHIP_ID]
         for other in targets:
             yield self._mapping(
                 self.codec.source_curie(
                     concept_id, views[concept_id].vocabulary_id, views[concept_id].concept_code
                 ),
-                self._match_predicate(SKOS_EXACT_MATCH, cardinalities[other]),
+                self._match_predicate(predicate, cardinalities[other]),
                 self.codec.source_curie(
                     other, views[other].vocabulary_id, views[other].concept_code
                 ),
                 self.codec.vocabulary_curie(views[concept_id].vocabulary_id),
                 self.codec.vocabulary_curie(views[other].vocabulary_id),
+                subject_label=views[concept_id].concept_name,
+                object_label=views[other].concept_name,
                 mapping_cardinality=cardinalities[other].value,
             )
 

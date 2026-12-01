@@ -12,6 +12,7 @@ from ...extensions.omop_alchemy import PredicateSubkind
 # Local Application Imports
 from .._streaming import stream
 from ..edges import (
+    MAPS_TO_RELATIONSHIP_ID,
     REPLACED_BY_RELATIONSHIP_ID,
     EdgeFilter,
     MappingStrength,
@@ -100,20 +101,23 @@ class MappingsMixin(HierarchyMixin):
         }
 
     def standard_mappings(
-        self, concept_ids: Iterable[int], strength: MappingStrength = MappingStrength.EXACT
+        self, concept_ids: Iterable[int], strength: MappingStrength | None = None
     ) -> dict[int, tuple[int, ...]]:
         """
-        Find the standard concepts each concept maps to by relationships of one strength.
+        Find the standard concepts each concept maps to.
 
-        The chain ends at a standard concept, so a standard concept maps to none. Only one
-        step is taken from a non-standard concept, see :meth:`standardise`.
+        By default only ``Maps to`` is followed, the relationship OMOP defines for
+        standardising, whatever its strength. With a strength, every mapping relationship of
+        that strength is followed instead. The chain ends at a standard concept, so a
+        standard concept maps to none. Only one step is taken from a non-standard concept,
+        see :meth:`standardise`.
 
         Parameters
         ----------
         concept_ids : Iterable[int]
             Concepts to look up.
-        strength : MappingStrength
-            Which mapping relationships to follow.
+        strength : MappingStrength, optional
+            Follow the mapping relationships of this strength instead of ``Maps to``.
 
         Returns
         -------
@@ -126,10 +130,14 @@ class MappingsMixin(HierarchyMixin):
         UnknownConceptError
             If a requested concept does not exist.
         """
-        followed = frozenset(
-            relationship_id
-            for relationship_id, kind in self.mapping_predicates().items()
-            if kind is strength
+        followed = (
+            frozenset({MAPS_TO_RELATIONSHIP_ID})
+            if strength is None
+            else frozenset(
+                relationship_id
+                for relationship_id, kind in self.mapping_predicates().items()
+                if kind is strength
+            )
         )
         return {
             concept_id: tuple(other for other in reached if other != concept_id)
