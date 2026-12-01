@@ -122,14 +122,15 @@ def test_a_subgraph_in_text_counts_and_lists_its_concepts(kg, subgraph_and_trace
 
     assert render_subgraph(kg, subgraph, format="text") == _lines(
         "Subgraph:",
-        "  Nodes: 5",
-        "  Edges: 5",
+        "  Nodes: 6",
+        "  Edges: 6",
         "",
         "- Concept 200 (SNOMED:C200)",
         "- Concept 201 (SNOMED:C201)",
         "- Concept 202 (SNOMED:C202)",
         "- Concept 203 (SNOMED:C203)",
         "- Concept 210 (SNOMED:C210)",
+        "- Concept 216 (SNOMED:C216)",
     )
 
 
@@ -150,11 +151,12 @@ def test_a_subgraph_in_mermaid_has_a_node_and_an_edge_line_each(kg, subgraph_and
     assert header == "graph TD"
     assert sorted(lines) == sorted(
         [
-            *(f'  {n}["Concept {n}\\nSNOMED:C{n}"]' for n in (200, 201, 202, 203, 210)),
+            *(f'  {n}["Concept {n}\\nSNOMED:C{n}"]' for n in (200, 201, 202, 203, 210, 216)),
             "  203 -->|Is a| 201",
             "  203 -->|Is a| 202",
             "  201 -->|Is a| 200",
             "  201 -->|Is a| 210",
+            "  201 -->|Is a| 216",
             "  202 -->|Is a| 200",
         ]
     )
@@ -164,9 +166,9 @@ def test_a_subgraph_in_html_shows_a_card_for_each_concept(kg, subgraph_and_trace
     subgraph, _ = subgraph_and_trace
     rendered = render_subgraph(kg, subgraph, format="html")
 
-    assert "Nodes: 5 · Edges: 5" in rendered
-    assert rendered.count("<b>Concept ") == 5
-    assert rendered.count("✅") == 4
+    assert "Nodes: 6 · Edges: 6" in rendered
+    assert rendered.count("<b>Concept ") == 6
+    assert rendered.count("✅") == 5
     assert rendered.count("❌") == 1
     assert "<b>Concept 210</b> ❌" in rendered
     assert "<code>SNOMED:C203</code>" in rendered
@@ -206,6 +208,7 @@ def test_a_trace_in_text_lists_the_expansions_by_relationship(kg, subgraph_and_t
         "    └─ Is a",
         "        → Concept 200",
         "        → Concept 210",
+        "        → Concept 216",
         "[depth 1] Concept 202",
         "    └─ Is a",
         "        → Concept 200",
