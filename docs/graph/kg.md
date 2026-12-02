@@ -118,7 +118,8 @@ from omop_graph.graph.model.edges import ClosureMode
 
 kg.closure([concept_id])[concept_id]  # strict Is a ancestors
 kg.closure([concept_id], HierarchyDirection.DOWN)[concept_id]  # strict Is a descendants
-kg.closure([concept_id], closure_mode=ClosureMode.AUTO)[concept_id]  # table for standard concepts, walk for others
+# the table for standard concepts, the walk for others
+kg.closure([concept_id], closure_mode=ClosureMode.AUTO)[concept_id]
 kg.ohdsi_ancestry([concept_id])[concept_id]  # OHDSI ancestors with their levels
 ```
 
