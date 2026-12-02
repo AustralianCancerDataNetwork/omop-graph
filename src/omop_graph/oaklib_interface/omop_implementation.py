@@ -21,6 +21,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.db.session import cdm_session_factory, resolve_cdm_database
 from omop_graph.graph.kg import KnowledgeGraph, KnowledgeGraphEmbeddingConfiguration
+from omop_graph.graph.model.edges import ClosureMode
 from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.embeddings import OMOPEmbeddingProviderInterface
@@ -101,6 +102,9 @@ class OMOPAlchemyImplementation(
     standardise : bool, optional
         If True, a non-standard concept stands in for the standard concepts it maps to
         when walking the hierarchy and entailing relationships. Defaults to False.
+    closure_mode : ClosureMode, optional
+        Where the ancestors and descendants of a standard concept are read from, see
+        :class:`ClosureMode`. Defaults to ``AUTO``.
     """
 
     # oaklib's class_resolver keys plugins by class name; this adds the "omop:" scheme.
@@ -115,6 +119,7 @@ class OMOPAlchemyImplementation(
         kg_emb_config: KnowledgeGraphEmbeddingConfiguration | None = None,
         concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
+        closure_mode: ClosureMode = ClosureMode.AUTO,
         **kwargs,
     ):
         if resource is None:
@@ -133,5 +138,6 @@ class OMOPAlchemyImplementation(
             kg=kg,
             concept_filter=concept_filter,
             standardise=standardise,
+            closure_mode=closure_mode,
             **kwargs,
         )

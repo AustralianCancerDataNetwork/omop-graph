@@ -31,6 +31,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import (
+    ClosureMode,
     EdgeFilter,
     Predicate,
 )
@@ -66,6 +67,11 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         concepts and their ancestors, and its entailed relationships are theirs, reported
         for the concept itself. Off by default, since the result then holds concepts that
         no stored edge connects to the concept.
+    closure_mode : ClosureMode
+        Where the ancestors and descendants of a standard concept are read from, see
+        :class:`ClosureMode`. ``AUTO`` reads ``concept_ancestor`` when the predicate is
+        ``Is a``, which also holds drug and cohort ancestry, and ``WALK`` follows the
+        ``Is a`` edges. The graphs always walk.
 
     Raises
     ------
@@ -79,6 +85,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         kg: KnowledgeGraph,
         concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
+        closure_mode: ClosureMode = ClosureMode.AUTO,
         **kwargs,
     ):
         if concept_filter.limit is not None or concept_filter.concept_ids is not None:
@@ -86,6 +93,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         super().__init__(*args, kg=kg, **kwargs)
         self.concept_filter = concept_filter
         self.standardise = standardise
+        self.closure_mode = closure_mode
 
     @cached_property
     def predicates_by_curie(self) -> dict[PRED_CURIE, Predicate]:

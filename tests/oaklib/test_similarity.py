@@ -27,7 +27,7 @@ from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplement
 
 @pytest.fixture(scope="module")
 def adapter() -> Iterator[OMOPAlchemyImplementation]:
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield OMOPAlchemyImplementation(kg=KnowledgeGraph(sessions))
 
 
@@ -124,11 +124,11 @@ def test_pairwise_similarity_carries_the_scores_of_the_graph(adapter) -> None:
 
     assert similarity is not None
     assert similarity.ancestor_id == curie(CANCER)
-    assert similarity.jaccard_similarity == pytest.approx(0.6)
+    assert similarity.jaccard_similarity == pytest.approx(0.5)
     assert similarity.ancestor_information_content == pytest.approx(ancestor_ic)
     assert similarity.subject_information_content == pytest.approx(math.log2(IN_SCOPE))
     assert similarity.object_information_content == pytest.approx(ancestor_ic)
-    assert similarity.phenodigm_score == pytest.approx(math.sqrt(0.6 * ancestor_ic))
+    assert similarity.phenodigm_score == pytest.approx(math.sqrt(0.5 * ancestor_ic))
 
 
 def test_unrelated_concepts_have_no_ancestor(adapter) -> None:
@@ -164,7 +164,7 @@ def test_the_set_wise_similarity_is_built_from_the_pairs(adapter) -> None:
 
 
 def test_the_information_content_counts_the_concepts_the_adapter_lists() -> None:
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         adapter = OMOPAlchemyImplementation(
             kg=KnowledgeGraph(sessions), concept_filter=ConceptFilter(vocabularies=("SNOMED",))
         )

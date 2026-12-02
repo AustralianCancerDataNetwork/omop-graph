@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from fixtures.cdm_builders import (
+    ancestor,
     classified,
     concept,
     edge_pair,
@@ -85,6 +86,7 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
         ),
         *edge_pair(CHILD, "Is a", "Subsumes", PARENT),
         *edge_pair(SOURCE, "Maps to", "Mapped from", PARENT),
+        ancestor(PARENT, CHILD),
     ]
     with sqlite_cdm(rows) as sessions:
         yield OMOPAlchemyImplementation(kg=KnowledgeGraph(sessions))

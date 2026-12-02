@@ -23,12 +23,15 @@ from fixtures.hierarchy_cdm import (
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.model.edges import ClosureMode
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
+
+AUTO = ClosureMode.AUTO
 
 
 @pytest.fixture(scope="module")
 def kg() -> Iterator[KnowledgeGraph]:
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield KnowledgeGraph(sessions)
 
 
@@ -53,12 +56,13 @@ def test_common_descendants_are_below_both(kg) -> None:
     assert kg.common_descendants(DISEASE, LUNG_CANCER) == {LUNG_CANCER}
 
 
-def test_the_scope_hides_concepts_but_the_walk_passes_through_them(kg) -> None:
-    scoped = kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=STANDARD_CONCEPTS)
+def test_a_standard_concept_reaches_no_non_standard_concept(kg) -> None:
+    assert OUTER_ROOT in kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=STANDARD_CONCEPTS)
+    assert HIDDEN not in kg.common_ancestors(LUNG_CANCER, CANCER)
 
-    assert OUTER_ROOT in scoped
-    assert HIDDEN not in scoped
-    assert HIDDEN in kg.common_ancestors(LUNG_CANCER, CANCER)
+
+def test_a_non_standard_concept_is_walked_through_the_non_standard_concepts(kg) -> None:
+    assert kg.common_ancestors(HIDDEN, CANCER) == {OUTER_ROOT}
 
 
 def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
@@ -69,13 +73,13 @@ def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
 
 
 def test_jaccard_is_common_over_all_ancestors(kg) -> None:
-    assert kg.jaccard_similarity(CANCER, SMOKING_RELATED) == pytest.approx(1 / 5)
+    assert kg.jaccard_similarity(CANCER, SMOKING_RELATED) == pytest.approx(1 / 4)
     assert kg.jaccard_similarity(
         CANCER, SMOKING_RELATED, concept_filter=STANDARD_CONCEPTS
     ) == pytest.approx(1 / 4)
     assert kg.jaccard_similarity(
         CANCER, SMOKING_RELATED, concept_filter=ALL_CONCEPTS
-    ) == pytest.approx(1 / 5)
+    ) == pytest.approx(1 / 4)
     assert kg.jaccard_similarity(LUNG_CANCER, LUNG) == 0.0
     assert kg.jaccard_similarity(CANCER, CANCER) == 1.0
 
@@ -121,7 +125,8 @@ def test_a_standardised_pair_scores_the_one_standard_concept_of_an_outside_conce
 
 def test_a_concept_with_several_standard_concepts_has_the_union_of_their_lineages(kg) -> None:
     def lineage(concept_id: int) -> frozenset[int]:
-        return kg.closure([concept_id], concept_filter=ACTIVE_CONCEPTS)[concept_id] | {concept_id}
+        reached = kg.closure([concept_id], concept_filter=ACTIVE_CONCEPTS, closure_mode=AUTO)
+        return reached[concept_id] | {concept_id}
 
     union = lineage(LUNG_CANCER) | lineage(LUNG)
 
@@ -144,7 +149,7 @@ def test_a_concept_below_several_standard_concepts_is_as_specific_as_what_is_bel
 def test_what_is_below_all_of_several_concepts_is_counted_with_the_concept_itself(kg) -> None:
     total = kg._scope_size(ACTIVE_CONCEPTS)
 
-    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS) == (
+    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS, AUTO) == (
         pytest.approx(math.log2(total / 2))
     )
 
@@ -200,11 +205,11 @@ def test_pairwise_similarity_scores_through_the_most_recent_ancestor(kg) -> None
     assert similarity.common_ancestors == {CANCER, DISEASE, OUTER_ROOT}
     assert similarity.most_recent_common_ancestors == {CANCER}
     assert similarity.ancestor_id == CANCER
-    assert similarity.jaccard == pytest.approx(0.6)
+    assert similarity.jaccard == pytest.approx(0.5)
     assert similarity.ancestor_information_content == pytest.approx(ancestor_ic)
     assert similarity.information_content_a == pytest.approx(math.log2(IN_SCOPE))
     assert similarity.information_content_b == pytest.approx(ancestor_ic)
-    assert similarity.phenodigm == pytest.approx(math.sqrt(0.6 * ancestor_ic))
+    assert similarity.phenodigm == pytest.approx(math.sqrt(0.5 * ancestor_ic))
 
 
 def test_pairwise_similarity_is_symmetric_in_its_scores(kg) -> None:
