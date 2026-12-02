@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from enum import Enum
+from enum import Enum, StrEnum
 
 from omop_alchemy.cdm.model import normalised_flag
 
@@ -38,6 +38,22 @@ REPLACED_BY_RELATIONSHIP_ID = "Concept replaced by"
 
 MAPS_TO_RELATIONSHIP_ID = "Maps to"
 """The relationship id from a non-standard concept to the standard concept that stands for it."""
+
+
+class ClosureMode(StrEnum):
+    """
+    Where :meth:`KnowledgeGraph.closure` reads the concepts it reaches from.
+
+    ``WALK`` follows the edges an edge filter selects. ``TABLE`` reads ``concept_ancestor``,
+    which is valid only for ``IS_A_FILTER`` and holds no concept that is not standard or
+    classification. ``AUTO`` reads the table for ``IS_A_FILTER`` from a standard or
+    classification concept, and walks otherwise. The table and a walk with the same filter
+    can differ slightly in some scopes.
+    """
+
+    WALK = "walk"
+    TABLE = "table"
+    AUTO = "auto"
 
 
 @dataclass(frozen=True)

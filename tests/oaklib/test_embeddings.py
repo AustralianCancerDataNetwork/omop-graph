@@ -48,7 +48,7 @@ def _configuration(write: bool) -> KnowledgeGraphEmbeddingConfiguration:
 
 @pytest.fixture(scope="module")
 def sessions():
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield sessions
 
 
