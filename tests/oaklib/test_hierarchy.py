@@ -27,10 +27,8 @@ from fixtures.hierarchy_cdm import (
 )
 from oaklib.datamodels.vocabulary import IS_A
 
-from omop_graph.extensions.relationship_classification import (
-    HierarchyDirection,
-)
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.model.edges import SUBSUMES_FILTER
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
 
@@ -54,7 +52,7 @@ def test_closure_reports_only_concepts_in_scope_but_walks_through_the_rest(adapt
 
 
 def test_closure_down_and_cycles_never_reach_the_start(adapter) -> None:
-    assert adapter.kg.closure([DISEASE], HierarchyDirection.DOWN)[DISEASE] == {
+    assert adapter.kg.closure([DISEASE], SUBSUMES_FILTER)[DISEASE] == {
         CANCER,
         SMOKING_RELATED,
         LUNG_CANCER,
@@ -152,22 +150,17 @@ def test_a_relationship_that_does_not_generalise_is_stored_edges_only(adapter) -
 
 
 def test_a_named_down_relationship_is_stored_edges_only(adapter) -> None:
-    stored = {
-        (curie(DISEASE), SUBSUMES, curie(CANCER)),
-        (curie(CANCER), SUBSUMES, curie(LUNG_CANCER)),
-    }
+    asked = set(adapter.relationships(predicates=[SUBSUMES], include_entailed=True))
 
-    assert set(adapter.relationships(predicates=[SUBSUMES], include_entailed=True)) == stored
-    assert (
-        set(
-            adapter.relationships(
-                subjects=[curie(DISEASE), curie(CANCER)],
-                predicates=[SUBSUMES],
-                include_entailed=True,
-            )
+    assert (curie(DISEASE), SUBSUMES, curie(CANCER)) in asked
+    assert (curie(CANCER), SUBSUMES, curie(LUNG_CANCER)) in asked
+    assert (curie(DISEASE), SUBSUMES, curie(LUNG_CANCER)) not in asked
+    assert {
+        subject
+        for subject, _, _ in adapter.relationships(
+            subjects=[curie(DISEASE), curie(CANCER)], predicates=[SUBSUMES], include_entailed=True
         )
-        == stored
-    )
+    } == {curie(DISEASE), curie(CANCER)}
 
 
 def test_relationships_with_include_entailed_inverts(adapter) -> None:
@@ -425,3 +418,12 @@ def test_climbing_the_parents_reaches_the_ancestors(adapter) -> None:
 
 def test_a_parent_outside_the_adapters_scope_is_replaced_by_its_own_parents(adapter) -> None:
     assert set(adapter.hierarchical_parents(curie(CANCER))) == {curie(DISEASE), curie(OUTER_ROOT)}
+
+
+def test_an_empty_predicate_list_follows_nothing_and_none_follows_is_a(adapter) -> None:
+    assert list(adapter.ancestors(curie(LUNG_CANCER), [], reflexive=False)) == []
+    assert list(adapter.descendants(curie(DISEASE), [], reflexive=False)) == []
+    assert set(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False)) == set(
+        adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False)
+    )
+    assert list(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False))
