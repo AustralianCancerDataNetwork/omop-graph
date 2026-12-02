@@ -25,7 +25,7 @@ from omop_graph.extensions.relationship_classification import (
     PredicateKind,
 )
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
@@ -130,6 +130,10 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "closure_up": lambda a: a.kg.closure(IDS[:-1]),
     "closure_down": lambda a: a.kg.closure(IDS[:-1], HierarchyDirection.DOWN),
     "closure_standardised": lambda a: a.kg.closure(IDS[:-1], standardise=True),
+    "closure_table_up": lambda a: a.kg.closure(IDS[:-1], closure_mode=ClosureMode.AUTO),
+    "closure_table_down": lambda a: a.kg.closure(
+        IDS[:-1], HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO
+    ),
     "ohdsi_ancestry_up": lambda a: a.kg.ohdsi_ancestry(IDS[:-1]),
     "ohdsi_ancestry_down": lambda a: a.kg.ohdsi_ancestry(IDS[:-1], HierarchyDirection.DOWN),
     "standardise": lambda a: a.kg.standardise(IDS),
@@ -162,6 +166,8 @@ ID_CALLS = {
     "edges_in",
     "closure_up",
     "closure_down",
+    "closure_table_up",
+    "closure_table_down",
     "ohdsi_ancestry_up",
     "ohdsi_ancestry_down",
     "standardise",

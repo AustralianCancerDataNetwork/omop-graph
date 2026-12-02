@@ -78,7 +78,7 @@ The methods that work out a property of the concepts you give them, `closure`, `
 
 #### Structural similarity
 
-Structural similarity compares two concepts by their place in the strict `Is a` hierarchy, and counts each concept as its own ancestor and descendant. Embedding similarity, by contrast, compares their stored vectors, see [Embeddings](#embedding-configuration).
+Structural similarity compares two concepts by their place in the `Is a` hierarchy, read by `closure` in its `closure_mode` (see [Two Kinds of Ancestry](#two-kinds-of-ancestry)), and counts each concept as its own ancestor and descendant. Embedding similarity, by contrast, compares their stored vectors, see [Embeddings](#embedding-configuration).
 
 ```python
 similarity = kg.pairwise_similarity(afib_id, flutter_id)
@@ -86,8 +86,8 @@ similarity.ancestor_id, similarity.jaccard, similarity.phenodigm
 ```
 
 * The most recent common ancestors come from the ancestor sets alone. Only they and the two concepts have their descendants counted, so the cost does not grow with the number of common ancestors.
-* The information content of a concept is `-log2(descendants / concepts in scope)`, with the descendants found through the strict `Is a` hierarchy. The counts are cached for the life of the graph. Counting the descendants of a broad concept is slow the first time on a full Athena release, and a pair whose only common ancestor is broad takes about as long.
-* The strict hierarchy has no ancestry for RxNorm ingredients, whose ATC classes are only in `concept_ancestor`, so two drugs have no common ancestor and score zero. `ohdsi_ancestry` reads those classes.
+* The information content of a concept is `-log2(descendants / concepts in scope)`, with the descendants found by `closure` in the `closure_mode` given. The counts are cached for the life of the graph, for each mode. Counting the descendants of a broad concept is slow the first time on a full Athena release when the walk is used, and a pair whose only common ancestor is broad takes about as long.
+* With the default `closure_mode`, `AUTO`, a standard concept reads its ancestry from `concept_ancestor`, so RxNorm ingredients have their ATC classes and two drugs have common ancestors. A non-standard concept is walked through its own `Is a` edges, and `standardise=True` stands it in for its standard concepts. The table holds no non-standard concept, so one is never a common ancestor of two standard concepts. `closure_mode=WALK` gives the strict `Is a` meaning.
 
 #### Statistics
 
@@ -97,24 +97,29 @@ similarity.ancestor_id, similarity.jaccard, similarity.phenodigm
 
 ### Two Kinds of Ancestry
 
-The graph has two notions of ancestry, and they differ:
+The graph reads ancestry from two sources, and they differ:
 
 | | Source | Holds |
 |---|---|---|
-| `ohdsi_ancestry`, `parents`, `children`, `ancestors`, `descendants` and the ancestor checks of [grounding](../reasoning/grounding.md) | OMOP's `concept_ancestor` table | The ancestry OHDSI builds, which holds more than `Is a`. Only standard and classification ancestors and standard descendants. |
-| `closure`, `entailed_relationships` and the [OAK adapter](../oaklib/interface.md) | The active `Is a` edges | Strict `Is a` ancestors and descendants between active concepts, including concepts that are not standard. The hierarchy is assumed acyclic, as it is in the OMOP vocabularies, and `closure` ends on a cycle without repeating a concept. |
+| `ohdsi_ancestry`, `parents`, `children`, `ancestors`, `descendants`, the ancestor checks of [grounding](../reasoning/grounding.md) and `closure` with `closure_mode=TABLE` | OMOP's `concept_ancestor` table | The ancestry OHDSI builds, which holds more than `Is a`. Only standard and classification ancestors and standard descendants. |
+| `closure` with `closure_mode=WALK`, the default, `entailed_relationships` and the OAK graphs | The active `Is a` edges | Strict `Is a` ancestors and descendants between active concepts, including concepts that are not standard. The hierarchy is assumed acyclic, as it is in the OMOP vocabularies, and `closure` ends on a cycle without repeating a concept. |
+
+`closure_mode=AUTO` chooses between the two. It reads the table for `IS_A_FILTER` from a standard or classification concept, and walks otherwise. The similarity methods and the `ancestors` and `descendants` of the [OAK adapter](../oaklib/interface.md) use it by default.
 
 OHDSI builds `concept_ancestor` from every relationship that the `relationship` table flags as defining ancestry. It follows only valid relationships between active concepts, and passes through a concept that is valid but not standard. It then adds the ATC classes of drugs with steps of its own. So besides `Is a` the table holds the drug product structure (`Has marketed form`, `Constitutes`), therapeutic links (`May be treated by`), SPL labels and panels. The `closure` walk follows the same rule for active concepts and the `Is a` edges only, so a concept that is reachable only through a deprecated one is not reached.
 
-On a full Athena release, below Clinical finding, Disease and Disorder of body system, every standard concept that `closure` reaches is in the table. The table has up to 0.5% more, which is 7, 155 and 553 concepts. It answers in about 0.4 s where `closure` takes about 5 s for the broadest concept, Clinical finding, and specific concepts are fast in both.
+Within the standard and classification concepts, every concept that the walk reaches from a standard concept is in the table, and the table has a little more, since it follows the other relationships that define ancestry. Under the default scope, which also selects non-standard concepts, the walk reaches some that the table lacks, so the two can differ slightly in some scopes. The table answers in a single query where the walk takes much longer for the broadest concepts, and specific concepts are fast in both.
 
-Use `closure` for the strict `Is a` meaning, which is what the OAK adapter and the similarity methods use. Use `ohdsi_ancestry` for the OHDSI meaning, and for the levels of separation, `min_levels_of_separation` and `max_levels_of_separation`, which `closure` does not return. For example Metformin has no `Is a` ancestors but six ancestors in `concept_ancestor`, ATC classes such as "Biguanides". `closure` walks one query for a whole batch of concepts, and takes an `EdgeFilter` to follow other relationships:
+`closure` takes a `closure_mode`. `WALK`, the default, follows the edges of the edge filter, which is the strict `Is a` meaning that entailment and the OAK graphs use, since a graph needs the edges between the concepts it holds. `TABLE` reads `concept_ancestor` and is valid only for `IS_A_FILTER`. Use `ohdsi_ancestry` for the OHDSI meaning, and for the levels of separation, `min_levels_of_separation` and `max_levels_of_separation`, which `closure` does not return. For example Metformin has no `Is a` ancestors but several ancestors in `concept_ancestor`, ATC classes such as "Biguanides". `closure` walks one query for a whole batch of concepts, and takes an `EdgeFilter` to follow other relationships:
 
 ```python
 from omop_graph.extensions.relationship_classification import HierarchyDirection
+from omop_graph.graph.model.edges import ClosureMode
 
 kg.closure([concept_id])[concept_id]  # strict Is a ancestors
 kg.closure([concept_id], HierarchyDirection.DOWN)[concept_id]  # strict Is a descendants
+# the table for standard concepts, the walk for others
+kg.closure([concept_id], closure_mode=ClosureMode.AUTO)[concept_id]
 kg.ohdsi_ancestry([concept_id])[concept_id]  # OHDSI ancestors with their levels
 ```
 

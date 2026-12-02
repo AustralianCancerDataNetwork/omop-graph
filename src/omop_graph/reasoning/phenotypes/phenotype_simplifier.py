@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.model.edges import ClosureMode
 
 
 @dataclass
@@ -90,8 +91,10 @@ def find_common_parents(
     for stats in final.values():
         stats.coverage = len(stats.descendants)
 
-    below_parents = kg.closure(final, HierarchyDirection.DOWN)
-    covered_by_seeds = chosen | set().union(*kg.closure(chosen, HierarchyDirection.DOWN).values())
+    below_parents = kg.closure(final, HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO)
+    covered_by_seeds = chosen | set().union(
+        *kg.closure(chosen, HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO).values()
+    )
     for parent, stats in final.items():
         all_desc = below_parents[parent]
         stats.pollution = len(all_desc - covered_by_seeds)

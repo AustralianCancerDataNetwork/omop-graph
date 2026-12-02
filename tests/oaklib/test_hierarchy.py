@@ -36,7 +36,7 @@ from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplement
 
 @pytest.fixture(scope="module")
 def adapter() -> Iterator[OMOPAlchemyImplementation]:
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield OMOPAlchemyImplementation(kg=KnowledgeGraph(sessions))
 
 
@@ -203,12 +203,12 @@ def test_the_graph_requires_subjects_or_objects(adapter) -> None:
         list(adapter.kg.entailed_relationships(None, None))
 
 
-def test_ancestors_default_to_the_strict_hierarchy_within_scope(adapter) -> None:
+def test_ancestors_of_a_standard_concept_are_read_from_the_table_within_scope(adapter) -> None:
     assert set(adapter.ancestors(curie(LUNG_CANCER))) == {
-        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT)
+        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT)
     }
     assert set(adapter.ancestors(curie(LUNG_CANCER), reflexive=False)) == {
-        curie(c) for c in (CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT)
+        curie(c) for c in (CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT)
     }
 
 
@@ -223,16 +223,21 @@ def test_ancestors_take_many_starts_and_are_not_reflexive_over_each_other(adapte
     starts = [curie(CANCER), curie(LUNG_CANCER)]
 
     assert set(adapter.ancestors(starts, reflexive=False)) == {
-        curie(c) for c in (SMOKING_RELATED, DISEASE, OUTER_ROOT)
+        curie(c) for c in (SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT)
     }
 
 
-def test_ancestors_with_entailment_agree_with_walking(adapter) -> None:
+def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter) -> None:
     from oaklib.interfaces.obograph_interface import GraphTraversalMethod
 
-    assert set(
+    entailed = set(
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], method=GraphTraversalMethod.ENTAILMENT)
-    ) == set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False))
+    )
+    read = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False))
+
+    assert curie(COHORT) in read
+    assert curie(COHORT) not in entailed
+    assert read - {curie(COHORT)} <= entailed
 
 
 def test_descendants_and_their_count(adapter) -> None:
@@ -247,7 +252,9 @@ def test_descendants_and_their_count(adapter) -> None:
 
 
 def test_cycles_end_and_unknown_starts_are_left_out(adapter) -> None:
-    assert set(adapter.ancestors(curie(LOOP_A), reflexive=False)) == {curie(LOOP_B)}
+    graph = adapter.ancestor_graph(curie(LOOP_A))
+
+    assert {node.id for node in graph.nodes} >= {curie(LOOP_A), curie(LOOP_B)}
     assert list(adapter.ancestors("OMOP:999999")) == []
     assert list(adapter.ancestors("OMOP:999999", reflexive=False)) == []
 
@@ -341,7 +348,7 @@ def test_a_non_standard_concept_takes_the_ancestors_of_its_standard_concepts(
     standardising,
 ) -> None:
     assert set(standardising.ancestors(curie(SOURCE), reflexive=False)) == {
-        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT)
+        curie(c) for c in (LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT)
     }
     assert set(standardising.ancestors(curie(SOURCE_LUNG), reflexive=False)) == {
         curie(LUNG),
@@ -413,7 +420,7 @@ def test_climbing_the_parents_reaches_the_ancestors(adapter) -> None:
             ]
             found.update(frontier)
 
-        assert found == set(adapter.ancestors(curie(concept), reflexive=False))
+        assert found == set(adapter.ancestors(curie(concept), reflexive=False)) - {curie(COHORT)}
 
 
 def test_a_parent_outside_the_adapters_scope_is_replaced_by_its_own_parents(adapter) -> None:
