@@ -9,6 +9,7 @@ from fixtures.cdm_builders import (
     classified,
     concept,
     edge,
+    edge_pair,
     relationship,
     relationship_class,
     sqlite_cdm,
@@ -21,6 +22,7 @@ from omop_graph.extensions.relationship_classification import (
     PredicateKind,
 )
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.model.edges import ClosureMode
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
 DISEASE, LUNG_CANCER, SMALL_CELL, LUNG, THORAX, RIGHT_LUNG, SOURCE, SOURCE_CHILD = range(300, 308)
@@ -35,13 +37,21 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
         concept(SOURCE, standard_concept=None),
         concept(SOURCE_CHILD, standard_concept=None),
         relationship("Is a", "Subsumes"),
+        relationship("Subsumes", "Is a"),
         relationship("Has finding site", "Finding site of"),
         relationship("Finding site of", "Has finding site"),
         relationship("Maps to", "Mapped from"),
         relationship_class(PredicateKind.IDENTITY, "Exact"),
         relationship_class(PredicateKind.HIERARCHY, "Taxonomic - up"),
+        relationship_class(PredicateKind.HIERARCHY, "Taxonomic - down"),
         relationship_class(PredicateKind.ATTRIBUTE, "Site"),
         classified("Maps to", PredicateKind.IDENTITY, "Exact"),
+        classified(
+            "Subsumes",
+            PredicateKind.HIERARCHY,
+            "Taxonomic - down",
+            direction=HierarchyDirection.DOWN,
+        ),
         classified(
             "Is a",
             PredicateKind.HIERARCHY,
@@ -51,11 +61,11 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
         ),
         classified("Has finding site", PredicateKind.ATTRIBUTE, "Site", generalises=True),
         classified("Finding site of", PredicateKind.ATTRIBUTE, "Site"),
-        edge(LUNG_CANCER, "Is a", DISEASE),
-        edge(SMALL_CELL, "Is a", LUNG_CANCER),
-        edge(LUNG, "Is a", THORAX),
-        edge(RIGHT_LUNG, "Is a", LUNG),
-        edge(SOURCE_CHILD, "Is a", SOURCE),
+        *edge_pair(LUNG_CANCER, "Is a", "Subsumes", DISEASE),
+        *edge_pair(SMALL_CELL, "Is a", "Subsumes", LUNG_CANCER),
+        *edge_pair(LUNG, "Is a", "Subsumes", THORAX),
+        *edge_pair(RIGHT_LUNG, "Is a", "Subsumes", LUNG),
+        *edge_pair(SOURCE_CHILD, "Is a", "Subsumes", SOURCE),
         edge(LUNG_CANCER, "Has finding site", LUNG),
         edge(LUNG, "Finding site of", LUNG_CANCER),
         edge(SOURCE, "Maps to", LUNG_CANCER),
@@ -127,3 +137,15 @@ def test_the_stream_holds_the_inherited_relationships(adapter) -> None:
 
     assert (curie(SMALL_CELL), SITE, curie(THORAX)) in streamed
     assert (curie(RIGHT_LUNG), SITE_OF, curie(LUNG_CANCER)) not in streamed
+
+
+def test_descendants_follow_the_reverse_relationship_of_each_predicate(adapter) -> None:
+    walking = OMOPAlchemyImplementation(kg=adapter.kg, closure_mode=ClosureMode.WALK)
+
+    assert set(walking.descendants(curie(THORAX), [IS_A], reflexive=False)) == {
+        curie(LUNG),
+        curie(RIGHT_LUNG),
+    }
+    assert set(adapter.descendants(curie(LUNG), [SITE], reflexive=False)) == {curie(LUNG_CANCER)}
+    assert set(adapter.descendants(curie(LUNG_CANCER), [SITE], reflexive=False)) == set()
+    assert set(adapter.ancestors(curie(LUNG_CANCER), [SITE], reflexive=False)) == {curie(LUNG)}

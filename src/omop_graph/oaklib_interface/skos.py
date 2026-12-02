@@ -7,6 +7,7 @@ from oaklib.datamodels.vocabulary import SKOS_EXACT_MATCH, SKOS_RELATED_MATCH
 from oaklib.interfaces.skos_interface import SkosInterface
 from oaklib.types import CURIE, PRED_CURIE
 
+from omop_graph.graph.model.edges import SUBSUMES_FILTER
 from omop_graph.oaklib_interface.mapping_provider import OMOPMappingProviderInterface
 
 
@@ -41,7 +42,7 @@ class OMOPSkosInterface(OMOPMappingProviderInterface, SkosInterface):
         cid = self._resolve_concepts([curie]).get(curie)
         if cid is None:
             return
-        for child in self.kg.children(cid, isa_only=True, concept_filter=self.concept_filter):
+        for child in self._reported_steps(cid, SUBSUMES_FILTER):
             yield self.codec.concept_curie(child)
 
     def _matches(self, curie: CURIE, predicate: PRED_CURIE) -> Iterator[CURIE]:

@@ -10,12 +10,10 @@ from dataclasses import replace
 
 from omop_alchemy.cdm.query import ConceptFilter
 
-from ...extensions.relationship_classification import (
-    HierarchyDirection,
-)
 from ..model.edges import (
     DEFAULT_EDGE_FILTER,
     IS_A_RELATIONSHIP_ID,
+    SUBSUMES_FILTER,
     EdgeFilter,
 )
 from ..model.scope import ACTIVE_CONCEPTS, _require_scope
@@ -317,7 +315,7 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
         object is always reported.
         """
         in_scope = set(objects) if concept_filter is None else self._within(objects, concept_filter)
-        descendants = self._closure(objects, HierarchyDirection.DOWN)
+        descendants = self._closure(objects, SUBSUMES_FILTER)
         targets_by_filler: dict[int, list[int]] = defaultdict(list)
         for target, below in descendants.items():
             for filler in (target, *below):
@@ -330,7 +328,7 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
             for subject_id, relationship_id, _ in asserted
             if relationship_id != IS_A_RELATIONSHIP_ID
         }
-        subtypes = self._closure(inheriting, HierarchyDirection.DOWN, concept_filter=concept_filter)
+        subtypes = self._closure(inheriting, SUBSUMES_FILTER, concept_filter=concept_filter)
         for subject_id, relationship_id, filler in asserted:
             holders = (subject_id,)
             if relationship_id != IS_A_RELATIONSHIP_ID:

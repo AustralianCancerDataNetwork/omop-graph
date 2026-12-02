@@ -25,7 +25,7 @@ from omop_graph.extensions.relationship_classification import (
     PredicateKind,
 )
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
+from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
@@ -128,11 +128,11 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "nodes": lambda a: [(node.id, node.lbl, node.meta) for node in a.nodes()],
     "node": lambda a: [a.node(c, include_metadata=True) for c in curies()],
     "closure_up": lambda a: a.kg.closure(IDS[:-1]),
-    "closure_down": lambda a: a.kg.closure(IDS[:-1], HierarchyDirection.DOWN),
+    "closure_down": lambda a: a.kg.closure(IDS[:-1], SUBSUMES_FILTER),
     "closure_standardised": lambda a: a.kg.closure(IDS[:-1], standardise=True),
     "closure_table_up": lambda a: a.kg.closure(IDS[:-1], closure_mode=ClosureMode.AUTO),
     "closure_table_down": lambda a: a.kg.closure(
-        IDS[:-1], HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO
+        IDS[:-1], SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO
     ),
     "ohdsi_ancestry_up": lambda a: a.kg.ohdsi_ancestry(IDS[:-1]),
     "ohdsi_ancestry_down": lambda a: a.kg.ohdsi_ancestry(IDS[:-1], HierarchyDirection.DOWN),

@@ -21,10 +21,9 @@ from fixtures.hierarchy_cdm import (
     hierarchy_cdm,
 )
 
-from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.edges import SUBSUMES_FILTER, EdgeFilter
 from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 
 
@@ -86,7 +85,7 @@ def test_standardise_applies_the_concept_filter_to_the_walk(kg) -> None:
 
 
 def test_standardise_walks_down_from_the_standard_concepts(kg) -> None:
-    reached = kg.closure([SOURCE], HierarchyDirection.DOWN, standardise=True)
+    reached = kg.closure([SOURCE], SUBSUMES_FILTER, standardise=True)
 
     assert reached[SOURCE] == {LUNG_CANCER}
 
