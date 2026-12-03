@@ -422,6 +422,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             ``UP`` reads ancestors and ``DOWN`` descendants.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. It is a scope, so it must not set ``limit``.
+            A concept it excludes is dropped from the result and logged at debug level.
         max_levels : int, optional
             Read only the concepts at most this many levels away, by the fewest levels of
             separation.

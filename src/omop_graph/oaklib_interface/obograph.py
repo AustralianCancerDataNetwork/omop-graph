@@ -46,6 +46,12 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     returned by ``ancestor_graph`` and ``descendant_graph`` keep every concept on the walk,
     so they stay connected through concepts outside the scope.
 
+    The scope defaults to the active standard and classification concepts. In OHDSI the
+    standard concept carries the meaning and a source code is an alias that maps to it, so
+    the adapter presents the concepts that carry meaning as its classes. A start outside the
+    scope, such as an ICD10CM code, usually gives nothing. Change the ``concept_filter``,
+    change the start, or use ``standardise`` to stand the code in for its standard concepts.
+
     Notes
     -----
     A row of ``concept_relationship`` reads ``subject -relationship-> object``, and OMOP
@@ -95,9 +101,9 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     with a ``ValueError`` that names the relationship to pass instead. A relationship that
     is not in a hierarchy has no direction and is accepted.
 
-    The reverse relationship is used in the same way whatever relationship a predicate names. With S, Lung
-    structure, ``descendants(S, [Has finding site])`` reads ``Finding site of`` and returns
-    the conditions that have S as their site.
+    The reverse relationship is used in the same way whatever relationship a predicate
+    names. With S, Lung structure, ``descendants(S, [Has finding site])`` reads
+    ``Finding site of`` and returns the conditions that have S as their site.
     """
 
     def _traversal_predicates(self, predicates: Iterable[PRED_CURIE] | None) -> list[PRED_CURIE]:
