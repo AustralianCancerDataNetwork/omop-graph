@@ -1,8 +1,12 @@
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode
+from omop_graph.graph.model.scope import left_out
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -66,6 +70,11 @@ def find_common_parents(
     seed_set = set(seeds)
     stands_in = kg.standardise(seed_set)
     standard_seeds = {standard_id for targets in stands_in.values() for standard_id in targets}
+    if unmapped := [seed for seed, targets in stands_in.items() if not targets]:
+        logger.debug(
+            "These seeds map to no standard concept, so they have no parents: %s.",
+            left_out(unmapped),
+        )
     if max_up_depth == 0:
         return {}
     ancestry = kg.ohdsi_ancestry(standard_seeds, max_levels=max_up_depth)

@@ -41,6 +41,7 @@ from omop_graph.graph.model.nodes import ConceptView, Standardness
 from omop_graph.graph.model.scope import (
     STANDARD_CONCEPTS,
     every_concept,
+    left_out,
     narrowed_to_vocabularies,
     restricted_to_ids,
 )
@@ -718,6 +719,12 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             in_scope = set(self.kg.entities(restricted_to_ids(self.concept_filter, parents)))
             reported.update(dict.fromkeys(parent for parent in parents if parent in in_scope))
             hidden = [parent for parent in parents if parent not in in_scope]
+            if hidden:
+                logger.debug(
+                    "hierarchical_parents replaced %s, which the concept_filter does not "
+                    "select, by their own parents.",
+                    left_out(hidden),
+                )
             above = self.kg.closure(hidden, IS_A_FILTER, max_levels=1) if hidden else {}
             parents = tuple(sorted(set().union(*above.values()) - seen))
         return [self.codec.concept_curie(parent) for parent in reported]
