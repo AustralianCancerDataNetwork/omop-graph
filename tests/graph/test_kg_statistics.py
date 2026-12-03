@@ -59,7 +59,7 @@ def test_active_relationships_are_counted_by_id(kg) -> None:
         "Is a": 11,
         "Maps to": 4,
         "Mapped from": 1,
-        "Subsumes": 2,
+        "Subsumes": 11,
         "Has finding site": 1,
     }
 
@@ -70,7 +70,7 @@ def test_the_relationships_of_a_scope_are_those_of_its_subjects(kg) -> None:
     assert kg.relationship_counts(standard) == {
         "Is a": 9,
         "Mapped from": 1,
-        "Subsumes": 2,
+        "Subsumes": 8,
         "Has finding site": 1,
     }
     assert kg.relationship_counts(ALL_CONCEPTS) == kg.relationship_counts()

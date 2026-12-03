@@ -1,5 +1,6 @@
 """The OBO graph interface over the OMOP knowledge graph."""
 
+import logging
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 
@@ -31,6 +32,8 @@ from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.unsupported import unsupported
 
+logger = logging.getLogger(__name__)
+
 
 class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     """
@@ -43,15 +46,69 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     returned by ``ancestor_graph`` and ``descendant_graph`` keep every concept on the walk,
     so they stay connected through concepts outside the scope.
 
+    The scope defaults to the active standard and classification concepts. In OHDSI the
+    standard concept carries the meaning and a source code is an alias that maps to it, so
+    the adapter presents the concepts that carry meaning as its classes. A start outside the
+    scope, such as an ICD10CM code, usually gives nothing. Change the ``concept_filter``,
+    change the start, or use ``standardise`` to stand the code in for its standard concepts.
+
     Notes
     -----
+    A row of ``concept_relationship`` reads ``subject -relationship-> object``, and OMOP
+    stores every fact twice, as a relationship and its reverse. ``rdfs:subClassOf`` is
+    ``Is a``, and the reverse of ``Is a`` is ``Subsumes``. In oaklib, ``ancestors`` follows
+    a predicate outgoing from the start and ``descendants`` follows it incoming to the
+    start. The walk in our graph reads rows left to right only, so an incoming walk has to
+    use the reverse relationship of each relationship instead.
+
     ``nodes``, ``edges`` and ``as_obograph`` enumerate the whole graph and are unbounded on
     a full vocabulary.
+
+    Examples
+    --------
+    Take A, Malignant neoplasm of lung, and B, Neoplasm of lung, stored as ``A -Is a-> B`` and
+    ``B -Subsumes-> A``.
+
+    1. ``ancestors(A, [subClassOf])``
+
+       - Schematic: ``A -subClassOf-> ?`` (outgoing)
+       - Reverse relationship: no
+       - Relationship read: ``Is a``, ``A -Is a-> B``
+       - Returns B, the parent
+
+    2. ``descendants(B, [subClassOf])``
+
+       - Schematic: ``B <-subClassOf- ?`` (incoming)
+       - Reverse relationship: yes, ``Is a`` is replaced by ``Subsumes``
+       - Relationship read: ``Subsumes``, ``B -Subsumes-> A``
+       - Returns A, the child
+
+    3. ``ancestors(B, [Subsumes])``
+
+       - Schematic: ``B -Subsumes-> ?`` (outgoing)
+       - Reverse relationship: no
+       - Relationship read: ``Subsumes``, ``B -Subsumes-> A``
+       - Refused, since it would return the child and ``Subsumes`` leads down
+
+    4. ``descendants(A, [Subsumes])``
+
+       - Schematic: ``A <-Subsumes- ?`` (incoming)
+       - Reverse relationship: yes, ``Subsumes`` is replaced by ``Is a``
+       - Relationship read: ``Is a``, ``A -Is a-> B``
+       - Refused, since it would return the parent and ``Is a`` leads up
+
+    A Hierarchy relationship that would make the method return the wrong side is refused
+    with a ``ValueError`` that names the relationship to pass instead. A relationship that
+    is not in a hierarchy has no direction and is accepted.
+
+    The reverse relationship is used in the same way whatever relationship a predicate
+    names. With S, Lung structure, ``descendants(S, [Has finding site])`` reads
+    ``Finding site of`` and returns the conditions that have S as their site.
     """
 
     def _traversal_predicates(self, predicates: Iterable[PRED_CURIE] | None) -> list[PRED_CURIE]:
-        """The predicates to walk: those given, or ``rdfs:subClassOf``."""
-        return list(predicates) if predicates else [IS_A]
+        """The predicates to walk: those given, ``rdfs:subClassOf`` for None, and none for []."""
+        return [IS_A] if predicates is None else list(predicates)
 
     def node(
         self,
@@ -183,26 +240,46 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         self,
         start_curies: CURIE | list[CURIE],
         predicates: Iterable[PRED_CURIE] | None,
-        direction: HierarchyDirection,
+        reverse_relationships: bool,
         scoped: bool,
         strict: bool = False,
     ) -> dict[CURIE, list[CURIE]]:
         """
         Map each start CURIE to the CURIEs reached from it, in one query per batch.
 
-        The reach is that of :meth:`KnowledgeGraph.closure` in the adapter's ``closure_mode``,
-        which reads ``concept_ancestor`` for standard concepts when the predicate is ``Is a``.
-        With strict it always walks the ``Is a`` edges, which a graph needs to stay connected.
+        :meth:`KnowledgeGraph.closure` reads ``subject -relationship-> object`` rows from
+        left to right only. To find the concepts that have an edge into a start, which is
+        what ``descendants`` asks for, each relationship is replaced by its reverse
+        relationship, so that ``closure`` still reads left to right. For
+        ``rdfs:subClassOf``, which is ``Is a``, the reverse is ``Subsumes``.
+
+        Parameters
+        ----------
+        start_curies : CURIE | list[CURIE]
+            The concepts to start from.
+        predicates : Iterable[PRED_CURIE] | None
+            The predicates to follow, ``rdfs:subClassOf`` for None. An empty list follows nothing.
+        reverse_relationships : bool
+            If True, replace each relationship by its reverse before calling ``closure``, so
+            that it finds the concepts with an edge into each start, as ``descendants`` does.
+            If False, follow the relationships as given, so that it finds the concepts each
+            start has an edge to, as ``ancestors`` does.
+        scoped : bool
+            If True, report only the concepts within the adapter's scope.
+        strict : bool
+            If True, always walk the edges, which a graph needs to stay connected, instead
+            of reading ``concept_ancestor`` in the adapter's ``closure_mode``.
+
+        Returns
+        -------
+        dict[CURIE, list[CURIE]]
+            Every start that names a concept mapped to the CURIEs reached from it, in order.
         """
         starts = as_list(start_curies)
         ids = self._resolve_concepts(starts)
-        edge_filter = EdgeFilter(
-            predicate_ids=self.codec.relationship_ids(self._traversal_predicates(predicates))
-        )
         reached = self.kg.closure(
             ids.values(),
-            direction,
-            edge_filter,
+            self._left_to_right_filter(predicates, reverse_relationships),
             self._population if scoped else None,
             standardise=self.standardise,
             closure_mode=ClosureMode.WALK if strict else self.closure_mode,
@@ -211,6 +288,76 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
             curie: [self.codec.concept_curie(other) for other in sorted(reached[concept_id])]
             for curie, concept_id in ids.items()
         }
+
+    def _left_to_right_filter(
+        self, predicates: Iterable[PRED_CURIE] | None, reverse_relationships: bool
+    ) -> EdgeFilter:
+        """The filter ``closure`` follows left to right: the relationships of the predicates, or their reverses."""
+        self._require_direction(predicates, reverse_relationships)
+        relationship_ids = self.codec.relationship_ids(self._traversal_predicates(predicates))
+        if reverse_relationships:
+            relationship_ids = self._reverse_of(relationship_ids)
+        return EdgeFilter(predicate_ids=relationship_ids)
+
+    def _require_direction(
+        self, predicates: Iterable[PRED_CURIE] | None, reverse_relationships: bool
+    ) -> None:
+        """
+        Raise if a Hierarchy predicate would make the walk return the wrong side.
+
+        The relationship that is read is the predicate's own, or its reverse when
+        reverse_relationships. A walk of ``ancestors`` must read relationships that lead
+        up, and one of ``descendants`` relationships that lead down. A relationship
+        without a direction is accepted.
+
+        Parameters
+        ----------
+        predicates : Iterable[PRED_CURIE] | None
+            The predicates the caller passed.
+        reverse_relationships : bool
+            True for ``descendants``, which reads the reverse of each predicate.
+
+        Raises
+        ------
+        ValueError
+            If a Hierarchy relationship leads the wrong way. The message names the
+            predicate that was passed and the one to pass instead.
+        """
+        method = "descendants" if reverse_relationships else "ancestors"
+        promised = HierarchyDirection.DOWN if reverse_relationships else HierarchyDirection.UP
+        for relationship_id in sorted(
+            self.codec.relationship_ids(self._traversal_predicates(predicates))
+        ):
+            passed = self.kg.find_predicate(relationship_id)
+            if passed is None or passed.reverse_id is None:
+                continue
+            read = self.kg.find_predicate(passed.reverse_id) if reverse_relationships else passed
+            if read is None or read.direction is None or read.direction is promised:
+                continue
+            returns = "parents" if read.direction is HierarchyDirection.UP else "children"
+            raise ValueError(
+                f"{method} was given {self.codec.predicate_curie(relationship_id)}, which would "
+                f"return the {returns}. Pass {self.codec.predicate_curie(passed.reverse_id)} "
+                f"instead, the same relationship in the form that leads the other way."
+            )
+
+    def _reverse_of(self, relationship_ids: Iterable[str]) -> frozenset[str]:
+        """The reverse relationship of each classified relationship that has one."""
+        reverses: set[str] = set()
+        without: list[str] = []
+        for relationship_id in relationship_ids:
+            predicate = self.kg.find_predicate(relationship_id)
+            if predicate is not None and predicate.reverse_id:
+                reverses.add(predicate.reverse_id)
+            else:
+                without.append(relationship_id)
+        if without:
+            logger.debug(
+                "descendants follows nothing for %s, which have no classified reverse "
+                "relationship.",
+                sorted(without),
+            )
+        return frozenset(reverses)
 
     @staticmethod
     def _reached_members(reached: dict[CURIE, list[CURIE]]) -> dict[CURIE, None]:
@@ -226,23 +373,23 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         predicates: list[PRED_CURIE] | None,
         reflexive: bool,
         method: GraphTraversalMethod | None,
-        direction: HierarchyDirection,
+        reverse_relationships: bool,
     ) -> Iterator[CURIE]:
         """Yield the concepts reached from the starts, with the starts when reflexive."""
         starts = as_list(start_curies)
         predicates = self._traversal_predicates(predicates)
         if method == GraphTraversalMethod.ENTAILMENT:
-            walker = (
-                super().ancestors if direction is HierarchyDirection.UP else super().descendants
-            )
+            # Validate here as it doesn't go through _reached
+            self._require_direction(predicates, reverse_relationships)
+            walker = super().descendants if reverse_relationships else super().ancestors
             yield from walker(starts, predicates, reflexive, method)
             return
-        reached = self._reached(starts, predicates, direction, scoped=True)
+        reached = self._reached(starts, predicates, reverse_relationships, scoped=True)
         found = self._reached_members(reached)
         if not reflexive:
             for curie in reached:
                 found.pop(curie, None)
-        elif OWL_THING in starts and direction is HierarchyDirection.UP:
+        elif OWL_THING in starts and not reverse_relationships:
             found[OWL_THING] = None
         yield from found
 
@@ -254,7 +401,7 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         method: GraphTraversalMethod | None = None,
     ) -> Iterable[CURIE]:
         """
-        Yield the concepts reached by following the predicates upwards, in one query.
+        Yield the concepts reached from the start concepts by the predicates, in one query.
 
         Parameters
         ----------
@@ -262,7 +409,7 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
             Concepts to start from.
         predicates : list[PRED_CURIE] | None
             The predicates to follow. Defaults to ``rdfs:subClassOf``, the strict ``Is a``
-            hierarchy, where oaklib follows every predicate.
+            hierarchy, where oaklib follows every predicate. An empty list follows nothing.
         reflexive : bool
             If True, include the starting concepts, and ``owl:Thing`` when it is one,
             which has no other ancestor. If False, no starting concept is yielded, also
@@ -273,10 +420,22 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         Yields
         ------
         CURIE
-            Ancestor concepts within the adapter's scope. A start that names no concept
+            Concepts reached within the adapter's scope. A start that names no concept
             is left out.
+
+        Raises
+        ------
+        ValueError
+            If a Hierarchy predicate leads the wrong way for the method, see the class notes.
+
+        Notes
+        -----
+        Follows the predicates outgoing from each start, with the relationships as given. See the class notes,
+        case 1.
         """
-        yield from self._walk(start_curies, predicates, reflexive, method, HierarchyDirection.UP)
+        yield from self._walk(
+            start_curies, predicates, reflexive, method, reverse_relationships=False
+        )
 
     def descendants(
         self,
@@ -288,9 +447,39 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         """
         Yield the concepts that reach the start concepts by the predicates, in one query.
 
-        The parameters are those of :meth:`ancestors`, in the other direction.
+        Parameters
+        ----------
+        start_curies : CURIE | list[CURIE]
+            Concepts to start from.
+        predicates : list[PRED_CURIE] | None
+            The predicates whose edges lead into the start concepts. Defaults to
+            ``rdfs:subClassOf``, the strict ``Is a`` hierarchy, where oaklib follows every
+            predicate. An empty list follows nothing.
+        reflexive : bool
+            If True, include the starting concepts. If False, no starting concept is
+            yielded, also one that is a descendant of another, as oaklib does.
+        method : GraphTraversalMethod | None
+            ``ENTAILMENT`` reads the entailed relationships instead of walking.
+
+        Yields
+        ------
+        CURIE
+            Concepts with an edge of the predicates into a start concept, within the
+            adapter's scope. A start that names no concept is left out.
+
+        Raises
+        ------
+        ValueError
+            If a Hierarchy predicate leads the wrong way for the method, see the class notes.
+
+        Notes
+        -----
+        Follows the predicates incoming to each start, by reading the reverse relationship of
+        each outgoing from it. See the class notes, case 2.
         """
-        yield from self._walk(start_curies, predicates, reflexive, method, HierarchyDirection.DOWN)
+        yield from self._walk(
+            start_curies, predicates, reflexive, method, reverse_relationships=True
+        )
 
     @unsupported(
         "Listing every path between two concepts is unbounded in the Is a hierarchy. "
@@ -344,12 +533,14 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         self,
         start_curies: CURIE | list[CURIE],
         predicates: list[PRED_CURIE] | None,
-        direction: HierarchyDirection,
+        reverse_relationships: bool,
     ) -> tuple[list[tuple[CURIE, PRED_CURIE, CURIE]], dict[CURIE, None]]:
         """The edges between the starts and the concepts reached from them, and those concepts."""
         starts = as_list(start_curies)
         predicates = self._traversal_predicates(predicates)
-        reached = self._reached(starts, predicates, direction, scoped=False, strict=True)
+        reached = self._reached(
+            starts, predicates, reverse_relationships, scoped=False, strict=True
+        )
         members = self._reached_members(reached)
         triples = list(self.relationships(subjects=members, objects=members, predicates=predicates))
         return triples, members
@@ -358,10 +549,10 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         self,
         start_curies: CURIE | list[CURIE],
         predicates: list[PRED_CURIE] | None,
-        direction: HierarchyDirection,
+        reverse_relationships: bool,
     ) -> Graph:
         """The starts, the concepts reached from them, and the edges between those."""
-        triples, members = self._walked(start_curies, predicates, direction)
+        triples, members = self._walked(start_curies, predicates, reverse_relationships)
         return self._graph(triples, nodes=members)
 
     def ancestor_graph(
@@ -376,20 +567,32 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
 
         The predicates default to ``rdfs:subClassOf``, and the graph includes ancestors
         outside the adapter's scope so it stays connected.
+
+        Notes
+        -----
+        The walk follows the predicates outgoing from each start, as :meth:`ancestors` does.
         """
         if method == GraphTraversalMethod.ENTAILMENT:
+            # Validate here as it doesn't go through _reached
+            self._require_direction(predicates, reverse_relationships=False)
             return super().ancestor_graph(
                 start_curies, self._traversal_predicates(predicates), method, **kwargs
             )
-        return self._walked_graph(start_curies, predicates, HierarchyDirection.UP)
+        return self._walked_graph(start_curies, predicates, reverse_relationships=False)
 
     def descendant_graph(
         self,
         start_curies: CURIE | list[CURIE],
         predicates: list[PRED_CURIE] | None = None,
     ) -> Graph:
-        """Build the graph of the start concepts, their descendants and the edges between them."""
-        return self._walked_graph(start_curies, predicates, HierarchyDirection.DOWN)
+        """
+        Build the graph of the start concepts, their descendants and the edges between them.
+
+        Notes
+        -----
+        The walk follows the predicates incoming to each start, as :meth:`descendants` does.
+        """
+        return self._walked_graph(start_curies, predicates, reverse_relationships=True)
 
     def walk_up_relationship_graph(
         self,
@@ -397,5 +600,5 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         predicates: list[PRED_CURIE] | None = None,
     ) -> Iterable[tuple[CURIE, PRED_CURIE, CURIE]]:
         """Yield the edges of the ancestor graph."""
-        triples, _ = self._walked(start_curies, predicates, HierarchyDirection.UP)
+        triples, _ = self._walked(start_curies, predicates, reverse_relationships=False)
         yield from triples

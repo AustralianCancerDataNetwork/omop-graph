@@ -31,13 +31,20 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import (
+    IS_A_FILTER,
     ClosureMode,
     EdgeFilter,
     Predicate,
 )
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.graph.model.nodes import ConceptView, Standardness
-from omop_graph.graph.model.scope import STANDARD_CONCEPTS, every_concept, narrowed_to_vocabularies
+from omop_graph.graph.model.scope import (
+    STANDARD_CONCEPTS,
+    every_concept,
+    left_out,
+    narrowed_to_vocabularies,
+    restricted_to_ids,
+)
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
 from omop_graph.oaklib_interface.unsupported import unsupported
@@ -703,10 +710,24 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         cid = self._resolve_concepts([curie]).get(curie)
         if cid is None:
             return []
-        return [
-            self.codec.concept_curie(p)
-            for p in self.kg.parents(cid, isa_only=True, concept_filter=self.concept_filter)
-        ]
+        reported: dict[int, None] = {}
+        seen = {cid}
+        step = self.kg.closure([cid], IS_A_FILTER, max_levels=1)
+        parents = tuple(sorted(step[cid]))
+        while parents:
+            seen.update(parents)
+            in_scope = set(self.kg.entities(restricted_to_ids(self.concept_filter, parents)))
+            reported.update(dict.fromkeys(parent for parent in parents if parent in in_scope))
+            hidden = [parent for parent in parents if parent not in in_scope]
+            if hidden:
+                logger.debug(
+                    "hierarchical_parents replaced %s, which the concept_filter does not "
+                    "select, by their own parents.",
+                    left_out(hidden),
+                )
+            above = self.kg.closure(hidden, IS_A_FILTER, max_levels=1) if hidden else {}
+            parents = tuple(sorted(set().union(*above.values()) - seen))
+        return [self.codec.concept_curie(parent) for parent in reported]
 
     def entity_alias_map(self, curie: CURIE) -> ALIAS_MAP:
         """

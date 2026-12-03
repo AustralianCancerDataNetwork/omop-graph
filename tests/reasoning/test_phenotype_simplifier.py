@@ -20,6 +20,7 @@ from fixtures.hierarchy_cdm import (
     COHORT,
     DISEASE,
     LUNG_CANCER,
+    OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
     hierarchy_cdm,
@@ -106,7 +107,6 @@ def kg() -> Iterator[KnowledgeGraph]:
         ancestor(SEED_ONE, BELOW_SEED),
         ancestor(PARENT, SEED_ONE),
         ancestor(PARENT, SEED_TWO),
-        ancestor(PARENT, SOURCE_SEED),
         ancestor(UNMAPPED_PARENT, SEED_ONE),
         ancestor(UNMAPPED_PARENT, SEED_TWO),
         ancestor(AMBIGUOUS, SEED_THREE),
@@ -154,6 +154,29 @@ def test_a_seed_with_two_standard_concepts_is_covered_by_both(kg) -> None:
     assert with_ambiguous[TARGET_ONE].pollution == 0
 
 
+def test_a_non_standard_seed_takes_the_parents_of_its_standard_concept(kg) -> None:
+    parents = find_common_parents([SOURCE_SEED, SEED_ONE], kg)
+
+    assert parents[TARGET_ONE].found == {SOURCE_SEED, SEED_ONE}
+    assert parents[TARGET_ONE].max_depth == 1
+
+
+def test_a_non_standard_seed_is_a_seed_of_its_own_in_the_coverage(kg) -> None:
+    parents = find_common_parents([SOURCE_SEED], kg, min_coverage=1)
+
+    assert parents[TARGET_ONE].found == {SOURCE_SEED}
+    assert parents[TARGET_ONE].coverage == 1
+
+
+def test_the_levels_above_the_seeds_are_limited_by_the_fewest_levels(kg) -> None:
+    assert BELOW_SEED not in find_common_parents([BELOW_SEED], kg, min_coverage=1, max_up_depth=0)
+    one = find_common_parents([BELOW_SEED], kg, min_coverage=1, max_up_depth=1)
+    two = find_common_parents([BELOW_SEED], kg, min_coverage=1, max_up_depth=2)
+
+    assert set(one) == {SEED_ONE}
+    assert set(two) == {SEED_ONE, TARGET_ONE}
+
+
 def test_a_seed_that_does_not_exist_is_reported(kg) -> None:
     with pytest.raises(UnknownConceptError):
         find_common_parents([SEED_ONE, 999_999], kg)
@@ -170,12 +193,17 @@ def test_a_parent_is_counted_by_the_seeds_below_it_and_the_others_it_would_add(
 ) -> None:
     parents = find_common_parents([LUNG_CANCER, SOURCE], hierarchy_kg, min_coverage=1)
 
-    assert set(parents) == {DISEASE, CANCER, SMOKING_RELATED, COHORT}
-    assert parents[DISEASE].found == {LUNG_CANCER}
-    assert parents[DISEASE].descendants == {CANCER, SMOKING_RELATED, LUNG_CANCER}
-    assert parents[DISEASE].coverage == 1
+    assert set(parents) == {DISEASE, CANCER, SMOKING_RELATED, COHORT, OUTER_ROOT}
+    assert parents[DISEASE].found == {LUNG_CANCER, SOURCE}
+    assert parents[DISEASE].descendants == {CANCER, SMOKING_RELATED, LUNG_CANCER, SOURCE}
+    assert parents[DISEASE].coverage == 2
     assert parents[DISEASE].pollution == 2
-    assert parents[DISEASE].purity == pytest.approx(1 / 3)
-    assert parents[DISEASE].completeness == 0.5
+    assert parents[DISEASE].purity == 0.5
+    assert parents[DISEASE].completeness == 1.0
     assert parents[COHORT].pollution == 0
     assert parents[COHORT].purity == 1.0
+
+
+def test_a_parent_that_covers_too_few_seeds_is_left_out(kg) -> None:
+    assert TARGET_ONE not in find_common_parents([SEED_ONE, SEED_TWO], kg, min_coverage=3)
+    assert set(find_common_parents([SEED_ONE], kg, min_coverage=1)) >= {TARGET_ONE}

@@ -475,22 +475,6 @@ def q_edges(
     return stmt
 
 
-def q_parents(concept_id: int) -> Select:
-    """Query immediate parents (min_levels_of_separation=1)."""
-    return select(Concept_Ancestor.ancestor_concept_id).where(
-        Concept_Ancestor.descendant_concept_id == concept_id,
-        Concept_Ancestor.min_levels_of_separation == 1,
-    )
-
-
-def q_children(concept_id: int) -> Select:
-    """Query immediate children (min_levels_of_separation=1)."""
-    return select(Concept_Ancestor.descendant_concept_id).where(
-        Concept_Ancestor.ancestor_concept_id == concept_id,
-        Concept_Ancestor.min_levels_of_separation == 1,
-    )
-
-
 def _between_active_concepts(
     stmt: Select, edge_filter: EdgeFilter, *ends: InstrumentedAttribute
 ) -> Select:
@@ -505,57 +489,82 @@ def _between_active_concepts(
     return stmt
 
 
-def q_ohdsi_ancestry(concept_ids: tuple[int, ...], direction: HierarchyDirection) -> Select:
+def q_ohdsi_ancestry(
+    concept_ids: tuple[int, ...], direction: HierarchyDirection, max_levels: int | None = None
+) -> Select:
     """
-    Query the ``concept_ancestor`` rows of each concept as (origin, other, min, max levels).
+    Query the ``concept_ancestor`` rows of each concept.
 
-    ``UP`` reads the ancestors of each concept and ``DOWN`` its descendants. A concept's
-    row to itself is left out.
+    A concept's row to itself is left out.
+
+    Parameters
+    ----------
+    concept_ids : tuple[int, ...]
+        The concepts to read the rows of.
+    direction : HierarchyDirection
+        ``UP`` reads the ancestors of each concept and ``DOWN`` its descendants.
+    max_levels : int, optional
+        Only the rows whose fewest levels of separation are at most this many.
+
+    Returns
+    -------
+    Select
+        A statement selecting (origin, other, min_levels_of_separation,
+        max_levels_of_separation).
     """
     near, far = (
         (Concept_Ancestor.descendant_concept_id, Concept_Ancestor.ancestor_concept_id)
         if direction is HierarchyDirection.UP
         else (Concept_Ancestor.ancestor_concept_id, Concept_Ancestor.descendant_concept_id)
     )
-    return select(
+    stmt = select(
         near.label("origin"),
         far.label("other"),
         Concept_Ancestor.min_levels_of_separation,
         Concept_Ancestor.max_levels_of_separation,
     ).where(near.in_(concept_ids), near != far)
-
-
-def q_ancestors(concept_id: int) -> Select:
-    """Query the ids of the ancestors of a concept in ``concept_ancestor``, at any level but the concept itself."""
-    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.UP).subquery().c.other)
-
-
-def q_descendants(concept_id: int) -> Select:
-    """Query the ids of the descendants of a concept in ``concept_ancestor``, at any level but the concept itself."""
-    return select(q_ohdsi_ancestry((concept_id,), HierarchyDirection.DOWN).subquery().c.other)
+    if max_levels is not None:
+        stmt = stmt.where(Concept_Ancestor.min_levels_of_separation <= max_levels)
+    return stmt
 
 
 def q_closure(
-    concept_ids: tuple[int, ...], direction: HierarchyDirection, edge_filter: EdgeFilter
+    concept_ids: tuple[int, ...], edge_filter: EdgeFilter, max_levels: int | None = None
 ) -> Select:
     """
-    Query the transitive closure of the edges of edge_filter as (origin, reached) pairs.
+    Query the transitive closure of the edges of edge_filter.
 
-    Follows the selected edges repeatedly from each concept. ``UP`` goes from the subject of
-    an edge to its object, as from a concept to its ``Is a`` ancestors, and ``DOWN`` the
-    other way. A concept is never reached from itself. Its kind and subkind fields are
-    ignored, see :func:`_filter_concept_relationships`. If edge_filter selects active edges
-    only, an edge is followed only between two active concepts, so a concept that is not
-    active is neither reached nor walked through, and reaches nothing itself.
+    A relationship row is read as ``subject -relationship-> object``, always from its first
+    concept to its second. The relationship decides the direction in a hierarchy: ``Is a``
+    leads from a concept to its parents and ``Subsumes`` to its children. A concept is
+    never reached from itself.
+
+    Parameters
+    ----------
+    concept_ids : tuple[int, ...]
+        The concepts to start from.
+    edge_filter : EdgeFilter
+        The edges to follow. Its kind and subkind fields are ignored, see
+        :func:`_filter_concept_relationships`. If it selects active edges only, an edge is
+        followed only between two active concepts, so a concept that is not active is
+        neither reached nor walked through, and reaches nothing itself.
+    max_levels : int, optional
+        Follow at most this many edges in a row.
+
+    Returns
+    -------
+    Select
+        A statement selecting the distinct (origin, reached) pairs.
     """
-    near, far = (
-        (Concept_Relationship.concept_id_1, Concept_Relationship.concept_id_2)
-        if direction is HierarchyDirection.UP
-        else (Concept_Relationship.concept_id_2, Concept_Relationship.concept_id_1)
-    )
+    near, far = Concept_Relationship.concept_id_1, Concept_Relationship.concept_id_2
+    bounded = max_levels is not None
     seed = _between_active_concepts(
         _filter_concept_relationships(
-            select(near.label("origin"), far.label("reached")).where(near.in_(concept_ids)),
+            select(
+                near.label("origin"),
+                far.label("reached"),
+                *([literal(1).label("level")] if bounded else []),
+            ).where(near.in_(concept_ids)),
             edge_filter,
         ),
         edge_filter,
@@ -563,18 +572,19 @@ def q_closure(
         far,
     )
     closure = seed.cte("closure", recursive=True)
+    step = select(closure.c.origin, far, *([closure.c.level + 1] if bounded else []))
+    step = step.select_from(closure).join(Concept_Relationship, near == closure.c.reached)
+    if bounded:
+        step = step.where(closure.c.level < max_levels)
     step = _between_active_concepts(
-        _filter_concept_relationships(
-            select(closure.c.origin, far)
-            .select_from(closure)
-            .join(Concept_Relationship, near == closure.c.reached),
-            edge_filter,
-        ),
-        edge_filter,
-        far,
+        _filter_concept_relationships(step, edge_filter), edge_filter, far
     )
     closure = closure.union(step)
-    return select(closure.c.origin, closure.c.reached).where(closure.c.origin != closure.c.reached)
+    return (
+        select(closure.c.origin, closure.c.reached)
+        .where(closure.c.origin != closure.c.reached)
+        .distinct()
+    )
 
 
 def _sharing(end: InstrumentedAttribute) -> ColumnElement[int]:
@@ -808,29 +818,40 @@ def q_obsolete_concepts(
     return limited(_apply_scope(stmt, concept_filter) if concept_filter else stmt, limit)
 
 
-def _has_neighbour(
-    edge_filter: EdgeFilter | None, direction: HierarchyDirection
-) -> ColumnElement[bool]:
+def _has_edge(edge_filter: EdgeFilter | None, outgoing: bool) -> ColumnElement[bool]:
     """
-    Correlated test that a concept has a parent (UP) or a child (DOWN).
+    Correlated test that a concept has an edge of edge_filter leaving or reaching it.
 
-    Without edge_filter the neighbour is in the closure at level 1, otherwise it is the
-    other end of an edge the filter selects.
+    An outgoing edge is a row ``concept -relationship-> other`` and an incoming edge is a
+    row ``other -relationship-> concept``. Without edge_filter the test is for an ancestor
+    at level 1 in ``concept_ancestor`` when outgoing, and for a descendant at level 1
+    otherwise.
+
+    Parameters
+    ----------
+    edge_filter : EdgeFilter, optional
+        The edges that count.
+    outgoing : bool
+        True to look for an edge that leaves the concept, False for one that reaches it.
+
+    Returns
+    -------
+    ColumnElement[bool]
+        The condition, correlated with ``Concept``.
     """
-    up = direction is HierarchyDirection.UP
     if edge_filter is None:
         return exists(
             select(1).where(
                 (
                     Concept_Ancestor.descendant_concept_id
-                    if up
+                    if outgoing
                     else Concept_Ancestor.ancestor_concept_id
                 )
                 == Concept.concept_id,
                 Concept_Ancestor.min_levels_of_separation == 1,
             )
         )
-    own_end = Concept_Relationship.concept_id_1 if up else Concept_Relationship.concept_id_2
+    own_end = Concept_Relationship.concept_id_1 if outgoing else Concept_Relationship.concept_id_2
     return exists(
         _filter_concept_relationships(
             select(1).select_from(Concept_Relationship).where(own_end == Concept.concept_id),
@@ -850,9 +871,7 @@ def q_roots(
     Parents are the closure's level 1 ancestors, or with edge_filter the targets of
     outgoing edges it selects.
     """
-    return limited(
-        q_entities(concept_filter).where(~_has_neighbour(edge_filter, HierarchyDirection.UP)), limit
-    )
+    return limited(q_entities(concept_filter).where(~_has_edge(edge_filter, outgoing=True)), limit)
 
 
 def q_leaves(
@@ -867,7 +886,7 @@ def q_leaves(
     incoming edges it selects.
     """
     return limited(
-        q_entities(concept_filter).where(~_has_neighbour(edge_filter, HierarchyDirection.DOWN)),
+        q_entities(concept_filter).where(~_has_edge(edge_filter, outgoing=False)),
         limit,
     )
 
@@ -880,8 +899,8 @@ def q_singletons(
     """Query for singleton concepts (no parents and no children). See :func:`q_roots`."""
     return limited(
         q_entities(concept_filter).where(
-            ~_has_neighbour(edge_filter, HierarchyDirection.UP),
-            ~_has_neighbour(edge_filter, HierarchyDirection.DOWN),
+            ~_has_edge(edge_filter, outgoing=True),
+            ~_has_edge(edge_filter, outgoing=False),
         ),
         limit,
     )

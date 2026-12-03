@@ -10,7 +10,6 @@ from fixtures.hierarchy_cdm import (
     HIDDEN,
     LUNG_CANCER,
     OUTDATED,
-    OUTER_ROOT,
     SMOKING_RELATED,
     hierarchy_cdm,
 )
@@ -33,7 +32,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 from omop_graph.extensions.relationship_classification import PredicateKind, PredicateSubkind
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import EdgeFilter, MappingStrength
+from omop_graph.graph.model.edges import ClosureMode, EdgeFilter, MappingStrength
 from omop_graph.graph.model.nodes import MappingCardinality
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS
 
@@ -181,28 +180,28 @@ def test_parents_are_the_concept_ancestor_levels_by_default(hierarchy_kg) -> Non
     assert set(hierarchy_kg.parents(LUNG_CANCER)) == {DISEASE, COHORT}
 
 
-def test_a_parent_the_scope_excludes_is_replaced_by_its_own_parents(hierarchy_kg) -> None:
+WALK = ClosureMode.WALK
+
+
+def test_a_scope_only_filters_the_parents_and_never_replaces_one(hierarchy_kg) -> None:
     standard = ConceptFilter(require_standard=True, include_classification=True)
 
-    assert set(hierarchy_kg.parents(CANCER, isa_only=True, concept_filter=standard)) == {
-        DISEASE,
-        OUTER_ROOT,
-    }
-    assert set(hierarchy_kg.parents(CANCER, isa_only=True, concept_filter=ACTIVE_CONCEPTS)) == {
-        DISEASE,
-        HIDDEN,
-    }
+    assert set(hierarchy_kg.parents(CANCER, standard, WALK)) == {DISEASE}
+    assert set(hierarchy_kg.parents(CANCER, ACTIVE_CONCEPTS, WALK)) == {DISEASE, HIDDEN}
 
 
-def test_a_scope_applies_to_the_is_a_parents_only(hierarchy_kg) -> None:
-    with pytest.raises(ValueError, match="isa_only"):
-        hierarchy_kg.parents(CANCER, concept_filter=ACTIVE_CONCEPTS)
+def test_a_scope_filters_the_parents_read_from_the_table(hierarchy_kg) -> None:
+    assert hierarchy_kg.parents(LUNG_CANCER, ConceptFilter(concept_ids=(DISEASE,))) == (DISEASE,)
 
 
 def test_a_deprecated_concept_has_no_is_a_parents(hierarchy_kg) -> None:
-    assert hierarchy_kg.parents(OUTDATED, isa_only=True) == ()
+    assert hierarchy_kg.parents(OUTDATED, closure_mode=WALK) == ()
 
 
 def test_the_is_a_parents_are_the_targets_of_active_is_a_edges(hierarchy_kg) -> None:
-    assert set(hierarchy_kg.parents(LUNG_CANCER, isa_only=True)) == {CANCER, SMOKING_RELATED}
-    assert set(hierarchy_kg.parents(CANCER, isa_only=True)) == {DISEASE, HIDDEN}
+    assert set(hierarchy_kg.parents(LUNG_CANCER, closure_mode=WALK)) == {CANCER, SMOKING_RELATED}
+    assert set(hierarchy_kg.parents(CANCER, closure_mode=WALK)) == {DISEASE, HIDDEN}
+
+
+def test_the_children_are_one_level_down(hierarchy_kg) -> None:
+    assert set(hierarchy_kg.children(DISEASE, closure_mode=WALK)) == {CANCER, SMOKING_RELATED}
