@@ -26,6 +26,7 @@ from fixtures.hierarchy_cdm import (
     hierarchy_cdm,
 )
 from oaklib.datamodels.vocabulary import IS_A
+from oaklib.interfaces.obograph_interface import GraphTraversalMethod
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import SUBSUMES_FILTER
@@ -221,8 +222,6 @@ def test_ancestors_take_many_starts_and_are_not_reflexive_over_each_other(adapte
 
 
 def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter) -> None:
-    from oaklib.interfaces.obograph_interface import GraphTraversalMethod
-
     entailed = set(
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], method=GraphTraversalMethod.ENTAILMENT)
     )
@@ -427,3 +426,31 @@ def test_an_empty_predicate_list_follows_nothing_and_none_follows_is_a(adapter) 
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False)
     )
     assert list(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False))
+
+
+def test_a_predicate_that_leads_the_wrong_way_is_refused_with_the_one_to_pass(adapter) -> None:
+    with pytest.raises(ValueError, match="ancestors was given .*Subsumes.*children.*subClassOf"):
+        list(adapter.ancestors(curie(CANCER), [SUBSUMES]))
+    with pytest.raises(ValueError, match="descendants was given .*Subsumes.*parents.*subClassOf"):
+        list(adapter.descendants(curie(CANCER), [SUBSUMES]))
+
+
+def test_the_graphs_and_the_entailed_walks_refuse_it_too(adapter) -> None:
+    with pytest.raises(ValueError, match="Subsumes"):
+        adapter.ancestor_graph([curie(CANCER)], [SUBSUMES])
+    with pytest.raises(ValueError, match="Subsumes"):
+        adapter.descendant_graph([curie(CANCER)], [SUBSUMES])
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.ancestors(curie(CANCER), [SUBSUMES], method=GraphTraversalMethod.ENTAILMENT))
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.descendants(curie(CANCER), [SUBSUMES], method=GraphTraversalMethod.ENTAILMENT))
+
+
+def test_one_predicate_of_a_list_that_leads_the_wrong_way_refuses_the_call(adapter) -> None:
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.ancestors(curie(CANCER), [IS_A, SUBSUMES]))
+
+
+def test_a_predicate_without_a_direction_is_accepted_both_ways(adapter) -> None:
+    list(adapter.ancestors(curie(LUNG_CANCER), [SITE]))
+    list(adapter.descendants(curie(LUNG), [SITE]))

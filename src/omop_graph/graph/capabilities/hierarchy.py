@@ -364,6 +364,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         concept_ids: Iterable[int],
         direction: HierarchyDirection = HierarchyDirection.UP,
         concept_filter: ConceptFilter | None = None,
+        max_levels: int | None = None,
     ) -> dict[int, dict[int, AncestryLevels]]:
         """
         Read the ancestors or descendants of each concept from the ``concept_ancestor`` table.
@@ -384,6 +385,9 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             ``UP`` reads ancestors and ``DOWN`` descendants.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. It is a scope, so it must not set ``limit``.
+        max_levels : int, optional
+            Read only the concepts at most this many levels away, by the fewest levels of
+            separation.
 
         Returns
         -------
@@ -395,12 +399,16 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         ------
         UnknownConceptError
             If a requested concept does not exist.
+        ValueError
+            If max_levels is below 1.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
         if concept_filter is not None:
             _require_scope(concept_filter)
-        reached = self._ohdsi_ancestry(starts, direction)
+        if max_levels is not None and max_levels < 1:
+            raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
+        reached = self._ohdsi_ancestry(starts, direction, max_levels)
         if concept_filter is not None and concept_filter != ACTIVE_CONCEPTS:
             in_scope = self._within(
                 {other for found in reached.values() for other in found}, concept_filter

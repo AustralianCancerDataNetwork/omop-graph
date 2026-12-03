@@ -24,6 +24,7 @@ from oaklib.datamodels.vocabulary import (
 from oaklib.interfaces.obograph_interface import GraphTraversalMethod, OboGraphInterface
 from oaklib.types import CURIE, PRED_CURIE
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.base import as_list
@@ -72,6 +73,24 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
        - Reverse relationship: yes, ``Is a`` is replaced by ``Subsumes``
        - Relationship read: ``Subsumes``, ``B -Subsumes-> A``
        - Returns A, the child
+
+    3. ``ancestors(B, [Subsumes])``
+
+       - Schematic: ``B -Subsumes-> ?`` (outgoing)
+       - Reverse relationship: no
+       - Relationship read: ``Subsumes``, ``B -Subsumes-> A``
+       - Refused, since it would return the child and ``Subsumes`` leads down
+
+    4. ``descendants(A, [Subsumes])``
+
+       - Schematic: ``A <-Subsumes- ?`` (incoming)
+       - Reverse relationship: yes, ``Subsumes`` is replaced by ``Is a``
+       - Relationship read: ``Is a``, ``A -Is a-> B``
+       - Refused, since it would return the parent and ``Is a`` leads up
+
+    A Hierarchy relationship that would make the method return the wrong side is refused
+    with a ``ValueError`` that names the relationship to pass instead. A relationship that
+    is not in a hierarchy has no direction and is accepted.
 
     The reverse relationship is used in the same way whatever relationship a predicate names. With S, Lung
     structure, ``descendants(S, [Has finding site])`` reads ``Finding site of`` and returns
@@ -265,10 +284,53 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         self, predicates: Iterable[PRED_CURIE] | None, reverse_relationships: bool
     ) -> EdgeFilter:
         """The filter ``closure`` follows left to right: the relationships of the predicates, or their reverses."""
+        self._require_direction(predicates, reverse_relationships)
         relationship_ids = self.codec.relationship_ids(self._traversal_predicates(predicates))
         if reverse_relationships:
             relationship_ids = self._reverse_of(relationship_ids)
         return EdgeFilter(predicate_ids=relationship_ids)
+
+    def _require_direction(
+        self, predicates: Iterable[PRED_CURIE] | None, reverse_relationships: bool
+    ) -> None:
+        """
+        Raise if a Hierarchy predicate would make the walk return the wrong side.
+
+        The relationship that is read is the predicate's own, or its reverse when
+        reverse_relationships. A walk of ``ancestors`` must read relationships that lead
+        up, and one of ``descendants`` relationships that lead down. A relationship
+        without a direction is accepted.
+
+        Parameters
+        ----------
+        predicates : Iterable[PRED_CURIE] | None
+            The predicates the caller passed.
+        reverse_relationships : bool
+            True for ``descendants``, which reads the reverse of each predicate.
+
+        Raises
+        ------
+        ValueError
+            If a Hierarchy relationship leads the wrong way. The message names the
+            predicate that was passed and the one to pass instead.
+        """
+        method = "descendants" if reverse_relationships else "ancestors"
+        promised = HierarchyDirection.DOWN if reverse_relationships else HierarchyDirection.UP
+        for relationship_id in sorted(
+            self.codec.relationship_ids(self._traversal_predicates(predicates))
+        ):
+            passed = self.kg.find_predicate(relationship_id)
+            if passed is None or passed.reverse_id is None:
+                continue
+            read = self.kg.find_predicate(passed.reverse_id) if reverse_relationships else passed
+            if read is None or read.direction is None or read.direction is promised:
+                continue
+            returns = "parents" if read.direction is HierarchyDirection.UP else "children"
+            raise ValueError(
+                f"{method} was given {self.codec.predicate_curie(relationship_id)}, which would "
+                f"return the {returns}. Pass {self.codec.predicate_curie(passed.reverse_id)} "
+                f"instead, the same relationship in the form that leads the other way."
+            )
 
     def _reverse_of(self, relationship_ids: Iterable[str]) -> frozenset[str]:
         """The reverse relationship of each classified relationship that has one."""
@@ -297,6 +359,8 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         starts = as_list(start_curies)
         predicates = self._traversal_predicates(predicates)
         if method == GraphTraversalMethod.ENTAILMENT:
+            # Validate here as it doesn't go through _reached
+            self._require_direction(predicates, reverse_relationships)
             walker = super().descendants if reverse_relationships else super().ancestors
             yield from walker(starts, predicates, reflexive, method)
             return
@@ -339,6 +403,11 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
             Concepts reached within the adapter's scope. A start that names no concept
             is left out.
 
+        Raises
+        ------
+        ValueError
+            If a Hierarchy predicate leads the wrong way for the method, see the class notes.
+
         Notes
         -----
         Follows the predicates outgoing from each start, with the relationships as given. See the class notes,
@@ -377,6 +446,11 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         CURIE
             Concepts with an edge of the predicates into a start concept, within the
             adapter's scope. A start that names no concept is left out.
+
+        Raises
+        ------
+        ValueError
+            If a Hierarchy predicate leads the wrong way for the method, see the class notes.
 
         Notes
         -----
@@ -479,6 +553,8 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         The walk follows the predicates outgoing from each start, as :meth:`ancestors` does.
         """
         if method == GraphTraversalMethod.ENTAILMENT:
+            # Validate here as it doesn't go through _reached
+            self._require_direction(predicates, reverse_relationships=False)
             return super().ancestor_graph(
                 start_curies, self._traversal_predicates(predicates), method, **kwargs
             )
