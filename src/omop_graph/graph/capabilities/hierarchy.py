@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
@@ -26,7 +27,13 @@ from ..model.nodes import (
 )
 
 # Local Application Imports
-from ..model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS, _require_scope, restricted_to_ids
+from ..model.scope import (
+    ACTIVE_CONCEPTS,
+    STANDARD_CONCEPTS,
+    _require_scope,
+    left_out,
+    restricted_to_ids,
+)
 from ..queries import (
     q_closure,
     q_concept_num_ancestors,
@@ -37,6 +44,8 @@ from ..queries import (
 )
 from .concepts import ConceptsMixin
 from .edges import EdgesMixin
+
+logger = logging.getLogger(__name__)
 
 
 class HierarchyMixin(EdgesMixin, ConceptsMixin):
@@ -337,6 +346,21 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             if resolved.predicate_ids is not None:
                 followed &= resolved.predicate_ids
             resolved = replace(resolved, predicate_ids=followed)
+        if resolved is None or not resolved.predicate_ids:
+            logger.debug(
+                "The edge_filter selects no classified relationship, so nothing is followed."
+            )
+        # Guard so that the query only runs when the message is logged.
+        elif (
+            resolved.active_only
+            and logger.isEnabledFor(logging.DEBUG)
+            and (inactive := set(starts) - self._within(starts, ACTIVE_CONCEPTS))
+        ):
+            logger.debug(
+                "The edge_filter follows active concepts only, so these are not active and "
+                "reach nothing: %s.",
+                left_out(inactive),
+            )
         to_walk = starts
         tabled: set[int] = set()
         if closure_mode is not ClosureMode.WALK and table_direction is not None:
@@ -347,6 +371,14 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             )
             to_walk = tuple(concept_id for concept_id in starts if concept_id not in tabled)
             found_in_table = self._ohdsi_ancestry(tuple(tabled), table_direction, max_levels)
+            if closure_mode is ClosureMode.TABLE and (
+                no_rows := [origin for origin, found in found_in_table.items() if not found]
+            ):
+                logger.debug(
+                    "concept_ancestor has no rows for these, as for any non-standard concept, so "
+                    "they reach nothing from the table: %s.",
+                    left_out(no_rows),
+                )
             for origin, found in found_in_table.items():
                 reached[origin].update(found)
         if resolved is not None and resolved.predicate_ids:
@@ -359,7 +391,12 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             and concept_filter == ACTIVE_CONCEPTS
             and (resolved is None or resolved.active_only)
         ):
-            in_scope = self._within(set().union(*reached.values()), concept_filter)
+            every = set().union(*reached.values())
+            in_scope = self._within(every, concept_filter)
+            if dropped := every - in_scope:
+                logger.debug(
+                    "The concept_filter left out %s reached by the closure.", left_out(dropped)
+                )
             reached = {concept_id: others & in_scope for concept_id, others in reached.items()}
         return {concept_id: frozenset(others) for concept_id, others in reached.items()}
 
@@ -413,10 +450,19 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         if max_levels is not None and max_levels < 1:
             raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
         reached = self._ohdsi_ancestry(starts, direction, max_levels)
-        if concept_filter is not None:
-            in_scope = self._within(
-                {other for found in reached.values() for other in found}, concept_filter
+        if no_rows := [origin for origin, found in reached.items() if not found]:
+            logger.debug(
+                "concept_ancestor has no rows for these, as for any non-standard concept: %s.",
+                left_out(no_rows),
             )
+        if concept_filter is not None:
+            every = {other for found in reached.values() for other in found}
+            in_scope = self._within(every, concept_filter)
+            if dropped := every - in_scope:
+                logger.debug(
+                    "The concept_filter left out %s read from concept_ancestor.",
+                    left_out(dropped),
+                )
             reached = {
                 concept_id: {other: levels for other, levels in found.items() if other in in_scope}
                 for concept_id, found in reached.items()

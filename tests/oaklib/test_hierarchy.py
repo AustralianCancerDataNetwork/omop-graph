@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 import pytest
@@ -462,3 +463,19 @@ def test_one_predicate_of_a_list_that_leads_the_wrong_way_refuses_the_call(adapt
 def test_a_predicate_without_a_direction_is_accepted_both_ways(adapter) -> None:
     list(adapter.ancestors(curie(LUNG_CANCER), [SITE]))
     list(adapter.descendants(curie(LUNG), [SITE]))
+
+
+def test_the_hop_names_the_parents_it_replaced(adapter, caplog) -> None:
+    with caplog.at_level(logging.DEBUG, logger="omop_graph.oaklib_interface.basic_ontology"):
+        adapter.hierarchical_parents(curie(CANCER))
+
+    assert f"1 concept ({HIDDEN})" in caplog.text
+
+
+def test_a_predicate_without_a_reverse_is_named_when_descendants_follows_nothing(
+    adapter, caplog
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="omop_graph.oaklib_interface.obograph"):
+        list(adapter.descendants(curie(DISEASE), ["OMOP_REL:Not%20a%20relationship"]))
+
+    assert "Not a relationship" in caplog.text

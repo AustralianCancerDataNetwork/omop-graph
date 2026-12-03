@@ -17,6 +17,7 @@ batched, so a scope with more than about 65,000 ids fails on PostgreSQL.
 
 from __future__ import annotations
 
+import heapq
 from collections.abc import Iterable
 from dataclasses import replace
 
@@ -129,6 +130,29 @@ def restricted_to_ids(concept_filter: ConceptFilter, concept_ids: Iterable[int])
         allowed = set(concept_filter.concept_ids)
         ids = tuple(concept_id for concept_id in ids if concept_id in allowed)
     return replace(concept_filter, concept_ids=ids)
+
+
+def left_out(concept_ids: Iterable[int], shown: int = 5) -> str:
+    """
+    Describe concepts that were left out, for a log message.
+
+    Parameters
+    ----------
+    concept_ids : Iterable[int]
+        The concepts that were left out.
+    shown : int
+        How many of the lowest ids to name.
+
+    Returns
+    -------
+    str
+        How many there are and the first few ids, for example ``7 concepts (1, 2, 3, ...)``.
+    """
+    found = set(concept_ids)
+    more = ", ..." if len(found) > shown else ""
+    noun = "concept" if len(found) == 1 else "concepts"
+    first = ", ".join(map(str, heapq.nsmallest(shown, found)))
+    return f"{len(found)} {noun} ({first}{more})"
 
 
 def every_concept(concept_filter: ConceptFilter) -> ConceptFilter:

@@ -1,5 +1,6 @@
 """The OBO graph interface over the OMOP knowledge graph."""
 
+import logging
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 
@@ -30,6 +31,8 @@ from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.unsupported import unsupported
+
+logger = logging.getLogger(__name__)
 
 
 class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
@@ -334,10 +337,21 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
 
     def _reverse_of(self, relationship_ids: Iterable[str]) -> frozenset[str]:
         """The reverse relationship of each classified relationship that has one."""
-        found = (self.kg.find_predicate(relationship_id) for relationship_id in relationship_ids)
-        return frozenset(
-            predicate.reverse_id for predicate in found if predicate and predicate.reverse_id
-        )
+        reverses: set[str] = set()
+        without: list[str] = []
+        for relationship_id in relationship_ids:
+            predicate = self.kg.find_predicate(relationship_id)
+            if predicate is not None and predicate.reverse_id:
+                reverses.add(predicate.reverse_id)
+            else:
+                without.append(relationship_id)
+        if without:
+            logger.debug(
+                "descendants follows nothing for %s, which have no classified reverse "
+                "relationship.",
+                sorted(without),
+            )
+        return frozenset(reverses)
 
     @staticmethod
     def _reached_members(reached: dict[CURIE, list[CURIE]]) -> dict[CURIE, None]:

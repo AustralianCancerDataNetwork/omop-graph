@@ -41,6 +41,7 @@ from omop_graph.graph.model.nodes import ConceptView, Standardness
 from omop_graph.graph.model.scope import (
     STANDARD_CONCEPTS,
     every_concept,
+    left_out,
     narrowed_to_vocabularies,
     restricted_to_ids,
 )
@@ -732,6 +733,12 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             in_scope = set(self.kg.entities(restricted_to_ids(self.concept_filter, neighbours)))
             reported.update(dict.fromkeys(n for n in neighbours if n in in_scope))
             hidden = [n for n in neighbours if n not in in_scope]
+            if hidden:
+                logger.debug(
+                    "The concept_filter does not select %s, which are replaced by their own "
+                    "neighbours.",
+                    left_out(hidden),
+                )
             further = self.kg.closure(hidden, edge_filter, max_levels=1) if hidden else {}
             neighbours = tuple(sorted(set().union(*further.values()) - seen))
         return tuple(reported)
