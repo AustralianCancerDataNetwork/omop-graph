@@ -72,6 +72,20 @@ def test_the_active_scope_leaves_out_an_ancestor_that_is_not_active(complete_kg)
     )
 
 
+def test_max_levels_reads_only_the_rows_within_that_many_levels(kg) -> None:
+    assert set(kg.ohdsi_ancestry([LUNG_CANCER], max_levels=1)[LUNG_CANCER]) == {DISEASE, COHORT}
+    assert set(kg.ohdsi_ancestry([LUNG_CANCER], max_levels=3)[LUNG_CANCER]) == {
+        DISEASE,
+        COHORT,
+        OUTER_ROOT,
+    }
+
+
+def test_max_levels_below_one_is_refused(kg) -> None:
+    with pytest.raises(ValueError, match="max_levels"):
+        kg.ohdsi_ancestry([LUNG_CANCER], max_levels=0)
+
+
 def test_an_unknown_concept_is_refused(kg) -> None:
     with pytest.raises(UnknownConceptError):
         kg.ohdsi_ancestry([999999])
