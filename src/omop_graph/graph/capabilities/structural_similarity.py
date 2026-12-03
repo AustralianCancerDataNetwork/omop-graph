@@ -108,7 +108,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. The active concepts by default, and None
-            selects every concept.
+            selects every concept. The two concepts must fall into it to have ancestry, or
+            be standardised, since one outside it usually reaches nothing the scope selects.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -155,7 +156,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. The active concepts by default, and None
-            selects every concept.
+            selects every concept. The two concepts must fall into it to have ancestry, or
+            be standardised, since one outside it usually reaches nothing the scope selects.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -204,7 +206,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. The active concepts by default, and None
-            selects every concept.
+            selects every concept. The two concepts must fall into it to have ancestry, or
+            be standardised, since one outside it usually reaches nothing the scope selects.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -263,7 +266,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The second concept.
         concept_filter : ConceptFilter, optional
             Report only the concepts it selects. The active concepts by default, and None
-            selects every concept.
+            selects every concept. The two concepts must fall into it to have ancestry, or
+            be standardised, since one outside it usually reaches nothing the scope selects.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
@@ -316,7 +320,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_ids : Iterable[int]
             Concepts to score.
         concept_filter : ConceptFilter
-            The concepts that count, as descendants and in total.
+            The concepts that count, as descendants and in total. A concept must fall into it
+            to be scored, or be standardised.
         closure_mode : ClosureMode
             Where the descendants are read from, see :meth:`closure`. ``AUTO`` reads
             ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
@@ -460,7 +465,8 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b : int
             The second concept.
         concept_filter : ConceptFilter
-            The concepts that are reported and counted.
+            The concepts that are reported and counted. The two concepts must fall into it,
+            or be standardised.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             see :meth:`standardise`. Its ancestors are the union of theirs, and what is below
