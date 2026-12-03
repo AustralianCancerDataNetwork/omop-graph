@@ -15,8 +15,8 @@ from ..queries import (
     q_concept_view,
     q_concept_views,
     q_concepts_by_code,
+    q_duplicated_concept_codes,
     q_entities,
-    q_shared_concept_codes,
 )
 from ._core import GraphCore
 
@@ -133,22 +133,43 @@ class ConceptsMixin(GraphCore):
                 )
             )
 
-    def shared_concept_codes(self) -> frozenset[tuple[str, str]]:
+    def duplicated_concept_codes(
+        self, codes: Iterable[tuple[str, str]] | None = None
+    ) -> frozenset[tuple[str, str]]:
         """
-        Find the codes that more than one concept has within a vocabulary.
+        Find the vocabulary codes that more than one OMOP concept uses.
 
-        OMOP does not keep a code unique within its vocabulary. This reads every concept
-        once, which takes several seconds on a full Athena release.
+        Some vocabulary codes have two entries in the OMOP CDM, each with its own concept
+        id, so a code can name more than one concept. With codes, only those are checked,
+        so the cost follows their number. Without, every concept is read once, which takes
+        several seconds on a full Athena release and pays off only when many codes are
+        checked.
+
+        Parameters
+        ----------
+        codes : Iterable[tuple[str, str]] | None
+            The ``(vocabulary_id, concept_code)`` pairs to check, or None for every code.
 
         Returns
         -------
         frozenset[tuple[str, str]]
-            The ``(vocabulary_id, concept_code)`` pairs shared by several concepts, valid or not.
+            The vocabulary codes that more than one OMOP concept uses, valid or not, among
+            codes if given.
         """
         with self.session_factory() as session:
+            if codes is None:
+                return frozenset(
+                    (row.vocabulary_id, row.concept_code)
+                    for row in session.execute(q_duplicated_concept_codes())
+                )
+            by_vocabulary: dict[str, dict[str, None]] = {}
+            for vocabulary_id, concept_code in codes:
+                by_vocabulary.setdefault(vocabulary_id, {})[concept_code] = None
             return frozenset(
                 (row.vocabulary_id, row.concept_code)
-                for row in session.execute(q_shared_concept_codes())
+                for vocabulary_id, concept_codes in by_vocabulary.items()
+                for batch in self.batches(concept_codes)
+                for row in session.execute(q_duplicated_concept_codes(vocabulary_id, batch))
             )
 
     def concepts_by_code(self, vocabulary_id: str, concept_code: str) -> dict[int, bool]:
