@@ -21,6 +21,7 @@ from fixtures.helpers import curie
 from oaklib.datamodels.search import SearchConfiguration, SearchProperty
 from oaklib.datamodels.vocabulary import HAS_DBXREF, IS_A, OWL_OBJECT_PROPERTY
 from omop_alchemy.cdm.model.vocabulary.vocabulary import Vocabulary
+from sqlalchemy import event
 
 from omop_graph.extensions.relationship_classification import (
     HierarchyDirection,
@@ -314,3 +315,55 @@ def test_a_foreign_predicate_is_logged_quietly_and_an_omop_one_with_a_warning(
     assert levels[
         "The predicate OMOP_REL:Has%20typo names no OMOP relationship and matches nothing."
     ] == (logging.WARNING)
+
+
+def test_only_the_asked_codes_that_several_concepts_have_are_duplicated(
+    adapter: OMOPAlchemyImplementation,
+) -> None:
+    asked = [("DRG", "014"), ("DRG", "015"), ("SNOMED", "014"), ("A B", "1"), ("DRG", "nope")]
+
+    assert adapter.kg.duplicated_concept_codes(asked) == {("DRG", "014"), ("DRG", "015")}
+    assert adapter.kg.duplicated_concept_codes([("DRG", "016")]) == {("DRG", "016")}
+    assert adapter.kg.duplicated_concept_codes([("DRG", "016")] * 3) == {("DRG", "016")}
+
+
+def test_no_codes_are_duplicated_and_no_query_runs_when_none_are_asked(
+    adapter: OMOPAlchemyImplementation,
+) -> None:
+    with adapter.kg.session_factory() as session:
+        engine = session.get_bind()
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert adapter.kg.duplicated_concept_codes([]) == frozenset()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert statements == []
+
+
+def test_duplicated_codes_are_found_when_they_are_looked_up_in_batches(
+    adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", 2)
+    asked = [("DRG", code) for code in ("014", "015", "016", "nope", "none")]
+
+    assert adapter.kg.duplicated_concept_codes(asked) == {
+        ("DRG", "014"),
+        ("DRG", "015"),
+        ("DRG", "016"),
+    }
+
+
+def test_every_duplicated_code_is_found_when_no_codes_are_asked(
+    adapter: OMOPAlchemyImplementation,
+) -> None:
+    assert adapter.kg.duplicated_concept_codes() == {
+        ("DRG", "014"),
+        ("DRG", "015"),
+        ("DRG", "016"),
+    }

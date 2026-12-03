@@ -15,7 +15,7 @@ The queries cover:
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import cast
 
 from omop_alchemy.backends import (
@@ -188,13 +188,30 @@ def q_concept_views(concept_ids: tuple[int, ...], sort: bool = True) -> Select:
     return stmt
 
 
-def q_shared_concept_codes() -> Select:
-    """Query the vocabulary and code of every code that more than one concept has."""
-    return (
-        select(Concept.vocabulary_id, Concept.concept_code)
-        .group_by(Concept.vocabulary_id, Concept.concept_code)
-        .having(func.count() > 1)
-    )
+def q_duplicated_concept_codes(
+    vocabulary_id: str | None = None, concept_codes: Iterable[str] | None = None
+) -> Select:
+    """
+    Query the vocabulary codes that more than one OMOP concept uses.
+
+    Parameters
+    ----------
+    vocabulary_id : str | None
+        Only the codes of this vocabulary, or None for every vocabulary.
+    concept_codes : Iterable[str] | None
+        Only these codes, or None for every code.
+
+    Returns
+    -------
+    Select
+        A statement selecting ``vocabulary_id`` and ``concept_code``.
+    """
+    stmt = select(Concept.vocabulary_id, Concept.concept_code)
+    if vocabulary_id is not None:
+        stmt = stmt.where(Concept.vocabulary_id == vocabulary_id)
+    if concept_codes is not None:
+        stmt = stmt.where(Concept.concept_code.in_(concept_codes))
+    return stmt.group_by(Concept.vocabulary_id, Concept.concept_code).having(func.count() > 1)
 
 
 def q_concepts_by_code(vocabulary_id: str, concept_code: str) -> Select:

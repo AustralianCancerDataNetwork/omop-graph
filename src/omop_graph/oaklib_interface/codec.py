@@ -73,11 +73,6 @@ class OMOPCodec:
         return {prefix: tuple(ids) for prefix, ids in by_prefix.items()}
 
     @cached_property
-    def _shared_codes(self) -> frozenset[tuple[str, str]]:
-        """The codes that several concepts of a vocabulary have, read on first use and then kept."""
-        return self.kg.shared_concept_codes()
-
-    @cached_property
     def _vocabulary_curies(self) -> dict[str, CURIE]:
         """The CURIE of the vocabulary concept of every vocabulary, by ``vocabulary_id``."""
         return {
@@ -137,7 +132,13 @@ class OMOPCodec:
         """
         return ":".join((self.vocabulary_prefix(vocabulary_id), quote(concept_code, safe="")))
 
-    def source_curie(self, concept_id: int, vocabulary_id: str, concept_code: str) -> CURIE:
+    def source_curie(
+        self,
+        concept_id: int,
+        vocabulary_id: str,
+        concept_code: str,
+        duplicated_codes: frozenset[tuple[str, str]],
+    ) -> CURIE:
         """
         Name a concept as its vocabulary does, for example ``SNOMED:254637007``.
 
@@ -154,6 +155,10 @@ class OMOPCodec:
             The vocabulary of the concept.
         concept_code : str
             The code of the concept in its vocabulary.
+        duplicated_codes : frozenset[tuple[str, str]]
+            The ``(vocabulary_id, concept_code)`` pairs that more than one OMOP concept uses, see
+            :meth:`omop_graph.graph.kg.KnowledgeGraph.duplicated_concept_codes`. It must cover
+            this concept's pair.
 
         Returns
         -------
@@ -161,7 +166,7 @@ class OMOPCodec:
             The vocabulary CURIE, or the ``OMOP`` CURIE when that would be ambiguous.
         """
         prefix = self.vocabulary_prefix(vocabulary_id)
-        if (vocabulary_id, concept_code) in self._shared_codes or (
+        if (vocabulary_id, concept_code) in duplicated_codes or (
             len(self._vocabulary_ids_by_prefix.get(prefix, ())) != 1
         ):
             return self.concept_curie(concept_id)

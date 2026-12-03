@@ -140,6 +140,11 @@ class MappingView:
     object_name: str
     cardinality: MappingCardinality
 
+    @property
+    def codes(self) -> tuple[tuple[str, str], tuple[str, str]]:
+        """The ``(vocabulary_id, concept_code)`` of the subject and of the object."""
+        return (self.subject_source, self.subject_code), (self.object_source, self.object_code)
+
 
 class Standardness(Enum):
     """
