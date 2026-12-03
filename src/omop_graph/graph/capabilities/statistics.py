@@ -20,9 +20,16 @@ from ._core import GraphCore
 class StatisticsMixin(GraphCore):
     """Counts, computed by the database and never by reading the concepts."""
 
+    @functools.cached_property
+    def _concept_counts(self) -> dict[ConceptFilter, ConceptCounts]:
+        """The concept counts of each scope, filled when a scope is first counted."""
+        return {}
+
     def concept_counts(self, concept_filter: ConceptFilter = ALL_CONCEPTS) -> ConceptCounts:
         """
         Count the concepts in ``concept_filter`` by vocabulary, domain and validity.
+
+        The count of a scope is kept for the life of the graph, so a second call costs nothing.
 
         Parameters
         ----------
@@ -34,13 +41,15 @@ class StatisticsMixin(GraphCore):
         ConceptCounts
             The counts by vocabulary, domain and validity.
         """
-        with self.session_factory() as session:
-            return ConceptCounts(
-                tuple(
-                    ConceptCount(row.vocabulary_id, row.domain_id, bool(row.deprecated), row.n)
-                    for row in session.execute(q_concept_counts(concept_filter))
+        if concept_filter not in self._concept_counts:
+            with self.session_factory() as session:
+                self._concept_counts[concept_filter] = ConceptCounts(
+                    tuple(
+                        ConceptCount(row.vocabulary_id, row.domain_id, bool(row.deprecated), row.n)
+                        for row in session.execute(q_concept_counts(concept_filter))
+                    )
                 )
-            )
+        return self._concept_counts[concept_filter]
 
     def relationship_counts(self, concept_filter: ConceptFilter = ALL_CONCEPTS) -> dict[str, int]:
         """
@@ -155,6 +164,11 @@ class StatisticsMixin(GraphCore):
             }
         return self._group_statistics[grouping]
 
+    @functools.cached_property
+    def _scope_statistics(self) -> dict[ConceptFilter, GroupStatistics]:
+        """The statistics of each scope, filled when a scope is first counted."""
+        return {}
+
     def scope_statistics(
         self, concept_filter: ConceptFilter = ALL_CONCEPTS, by_group: bool = False
     ) -> GroupStatistics:
@@ -162,7 +176,8 @@ class StatisticsMixin(GraphCore):
         Count the relationships and synonyms of the concepts concept_filter selects.
 
         Concepts are counted whatever their standardness or validity, so only the
-        vocabularies, domains and ids of concept_filter apply.
+        vocabularies, domains and ids of concept_filter apply. The count of a scope is kept
+        for the life of the graph, so a second call costs nothing.
 
         Parameters
         ----------
@@ -181,6 +196,12 @@ class StatisticsMixin(GraphCore):
             their subject, and the synonyms.
         """
         every = every_concept(concept_filter)
+        if every not in self._scope_statistics:
+            self._scope_statistics[every] = self._count_scope(every, by_group)
+        return self._scope_statistics[every]
+
+    def _count_scope(self, every: ConceptFilter, by_group: bool) -> GroupStatistics:
+        """Count the relationships and synonyms of ``every``, from the groups when asked."""
         if by_group:
             for grouping, field in (
                 (Grouping.VOCABULARY, "vocabularies"),

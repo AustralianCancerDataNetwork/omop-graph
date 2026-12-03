@@ -17,11 +17,10 @@ from fixtures.cdm_builders import (
     relationship_class,
     sqlite_cdm,
 )
-from fixtures.helpers import curie
+from fixtures.helpers import curie, recorded_statements
 from oaklib.datamodels.search import SearchConfiguration, SearchProperty
 from oaklib.datamodels.vocabulary import HAS_DBXREF, IS_A, OWL_OBJECT_PROPERTY
 from omop_alchemy.cdm.model.vocabulary.vocabulary import Vocabulary
-from sqlalchemy import event
 
 from omop_graph.extensions.relationship_classification import (
     HierarchyDirection,
@@ -330,18 +329,8 @@ def test_only_the_asked_codes_that_several_concepts_have_are_duplicated(
 def test_no_codes_are_duplicated_and_no_query_runs_when_none_are_asked(
     adapter: OMOPAlchemyImplementation,
 ) -> None:
-    with adapter.kg.session_factory() as session:
-        engine = session.get_bind()
-    statements: list[str] = []
-
-    def record(conn, cursor, statement, *args):
-        statements.append(statement)
-
-    event.listen(engine, "before_cursor_execute", record)
-    try:
+    with recorded_statements(adapter.kg) as statements:
         assert adapter.kg.duplicated_concept_codes([]) == frozenset()
-    finally:
-        event.remove(engine, "before_cursor_execute", record)
 
     assert statements == []
 
