@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
 from oa_configurator import ResolvedCDMDatabase, ResolvedDatabase
 from omop_alchemy.cdm.model.vocabulary import Concept, Concept_Class, Domain, Vocabulary
+from sqlalchemy import event
 
+from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.paths import GraphPath, Node, PathStep
 
 ATHENA_RELATIONSHIPS = Path(__file__).parent / "athena_relationships.csv"
@@ -47,6 +50,23 @@ SUBSUMES = "OMOP_REL:Subsumes"
 def curie(concept_id: int) -> str:
     """The oaklib CURIE of an OMOP concept."""
     return f"OMOP:{concept_id}"
+
+
+@contextmanager
+def recorded_statements(kg: KnowledgeGraph) -> Generator[list[str]]:
+    """The SQL statements the database of a knowledge graph runs inside the block."""
+    with kg.session_factory() as session:
+        engine = session.get_bind()
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
 
 
 def docs_macros() -> dict[str, Callable[[], str]]:
