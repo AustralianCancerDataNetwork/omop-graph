@@ -84,7 +84,7 @@ To change one field and keep the default, start from `DEFAULT_EDGE_FILTER`:
 from dataclasses import replace
 from datetime import date
 
-from omop_graph.graph.edges import DEFAULT_EDGE_FILTER
+from omop_graph.graph.model.edges import DEFAULT_EDGE_FILTER
 
 as_of_2024 = replace(DEFAULT_EDGE_FILTER, on=date(2024, 1, 1))
 ```

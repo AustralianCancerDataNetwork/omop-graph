@@ -1,6 +1,6 @@
 # Architecture
 
-The package is layered. At runtime, the first four layers import only from the layers listed before them. Annotations are the one exception, since `graph.model.edges` names `KnowledgeGraph` under `TYPE_CHECKING`.
+The package is layered. The first four layers import only from the layers listed before them, which `tests/test_layering.py` checks.
 
 | Layer | Package | Holds |
 |---|---|---|
