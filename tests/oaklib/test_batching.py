@@ -136,7 +136,7 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "standard_concept": lambda a: a.kg.standard_concept(IDS),
     "standard_mappings": lambda a: a.kg.standard_mappings(IDS),
     "replacements": lambda a: a.kg.replacements(IDS),
-    "mappings": lambda a: list(a.kg.mappings(IDS)),
+    "mappings": lambda a: set(a.kg.mappings(IDS)),
     "translations": lambda a: a.kg.translations(IDS, OMOPLanguage.SPANISH),
     "missing_concepts": lambda a: a.kg.missing_concepts((*IDS, 999999, 999998)),
     "information_content": lambda a: a.kg.information_content(IDS[:-1]),

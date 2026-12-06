@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Sequence
 
 from sqlalchemy import Row
+from sqlalchemy.orm import Session
 
 from ...extensions.omop_alchemy import PredicateSubkind
 
 # Local Application Imports
 from .._streaming import stream
 from ..edges import (
+    DEFAULT_EDGE_FILTER,
     MAPS_TO_RELATIONSHIP_ID,
     REPLACED_BY_RELATIONSHIP_ID,
     EdgeFilter,
@@ -23,6 +25,7 @@ from ..nodes import (
 )
 from ..queries import (
     q_mappings,
+    q_shared_ends,
 )
 from .hierarchy import HierarchyMixin
 
@@ -33,7 +36,7 @@ class MappingsMixin(HierarchyMixin):
     def mappings(
         self,
         concept_ids: Iterable[int] | None = None,
-        edge_filter: EdgeFilter | None = None,
+        edge_filter: EdgeFilter | None = DEFAULT_EDGE_FILTER,
         source: str | None = None,
     ) -> Generator[MappingView, None, None]:
         """
@@ -47,7 +50,8 @@ class MappingsMixin(HierarchyMixin):
         concept_ids : Iterable[int] | None
             Concepts to start from, or None for all.
         edge_filter : EdgeFilter, optional
-            Which edges to return, as in :meth:`relationships`.
+            Which edges to return. Defaults to ``DEFAULT_EDGE_FILTER``, which leaves out the
+            metadata relationships. None selects every classified relationship.
         source : str, optional
             Only edges with this vocabulary on either side.
 
@@ -66,20 +70,58 @@ class MappingsMixin(HierarchyMixin):
             statements = [
                 stmt for batch in self.batches(ids) for stmt in q_mappings(batch, resolved, source)
             ]
-        with self.session_factory() as session:
+        with self.session_factory() as session, self.session_factory() as counting:
             for stmt in statements:
-                for row in session.execute(stmt):
-                    if row.predicate_id in self._relationship_mapping:
-                        yield self._mapping_view(row)
+                for rows in self.batches(session.execute(stmt)):
+                    mapped = [row for row in rows if row.predicate_id in self._relationship_mapping]
+                    subjects_of_object = self._shared_ends(counting, mapped, at_subject=False)
+                    objects_of_subject = self._shared_ends(counting, mapped, at_subject=True)
+                    for row in mapped:
+                        yield MappingView(
+                            **row._asdict(),
+                            cardinality=MappingCardinality.of(
+                                subjects_of_object.get((row.object_id, row.predicate_id), 0),
+                                objects_of_subject.get((row.subject_id, row.predicate_id), 0),
+                            ),
+                        )
 
     @staticmethod
-    def _mapping_view(row: Row) -> MappingView:
-        """Build a mapping from a row of :func:`q_mappings`."""
-        fields = row._asdict()
-        cardinality = MappingCardinality.of(
-            fields.pop("subjects_of_object"), fields.pop("objects_of_subject")
-        )
-        return MappingView(**fields, cardinality=cardinality)
+    def _shared_ends(
+        session: Session, rows: Sequence[Row], at_subject: bool
+    ) -> dict[tuple[int, str], int]:
+        """
+        Count the valid relationships that share an end with the rows, once per concept.
+
+        Parameters
+        ----------
+        session : Session
+            The session to count with.
+        rows : Sequence[Row]
+            Rows of :func:`q_mappings`, whose concepts and relationship ids are counted.
+        at_subject : bool
+            Count by the subject of the rows, or by their object if False.
+
+        Returns
+        -------
+        dict[tuple[int, str], int]
+            The count of each concept and relationship id.
+
+        Notes
+        -----
+        These counts complete the rows of :func:`q_mappings`, which leaves the cardinality out.
+        Counted inside that statement, a concept's relationships are counted again for each of
+        its rows, or the planner joins the counts badly, so the work grows with the square of
+        the mappings of a concept that has many. Counted here, each concept is counted once per
+        batch of rows, so the work grows with the rows.
+        """
+        if not rows:
+            return {}
+        concepts = {row.subject_id if at_subject else row.object_id for row in rows}
+        predicates = {row.predicate_id for row in rows}
+        return {
+            (found.concept_id, found.relationship_id): found.n
+            for found in session.execute(q_shared_ends(concepts, predicates, at_subject))
+        }
 
     def mapping_predicates(self) -> dict[str, MappingStrength]:
         """

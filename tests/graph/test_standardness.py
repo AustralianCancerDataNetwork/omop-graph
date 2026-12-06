@@ -20,9 +20,17 @@ from omop_graph.graph.nodes import Standardness
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
-STANDARD, CLASSIFICATION, SOURCE, DEPRECATED, UNMAPPED_CLASSIFICATION, TO_CLASSIFICATION = range(
-    500, 506
-)
+(
+    STANDARD,
+    CLASSIFICATION,
+    SOURCE,
+    DEPRECATED,
+    UNMAPPED_CLASSIFICATION,
+    TO_CLASSIFICATION,
+    OTHER_STANDARD,
+    SOURCE_WITH_EQUIVALENT,
+    REPLACED_SOURCE,
+) = range(500, 509)
 
 
 @pytest.fixture(scope="module")
@@ -34,11 +42,21 @@ def kg() -> Iterator[KnowledgeGraph]:
         concept(DEPRECATED, standard_concept=None, invalid_reason="D"),
         concept(UNMAPPED_CLASSIFICATION, standard_concept="C"),
         concept(TO_CLASSIFICATION, standard_concept=None),
+        concept(OTHER_STANDARD),
+        concept(SOURCE_WITH_EQUIVALENT, standard_concept=None),
+        concept(REPLACED_SOURCE, standard_concept=None),
         relationship("Maps to", "Mapped from"),
         relationship("Mapped from", "Maps to"),
+        relationship("SNOMED - RxNorm eq", "RxNorm - SNOMED eq"),
+        relationship("Concept replaced by", "Concept replaces"),
         relationship_class(PredicateKind.IDENTITY, "Exact"),
         classified("Maps to", PredicateKind.IDENTITY, "Exact"),
         classified("Mapped from", PredicateKind.IDENTITY, "Exact"),
+        classified("SNOMED - RxNorm eq", PredicateKind.IDENTITY, "Exact"),
+        classified("Concept replaced by", PredicateKind.IDENTITY, "Exact"),
+        edge(SOURCE_WITH_EQUIVALENT, "Maps to", STANDARD),
+        edge(SOURCE_WITH_EQUIVALENT, "SNOMED - RxNorm eq", OTHER_STANDARD),
+        edge(REPLACED_SOURCE, "Concept replaced by", OTHER_STANDARD),
         edge(SOURCE, "Maps to", STANDARD),
         edge(STANDARD, "Mapped from", SOURCE),
         edge(CLASSIFICATION, "Maps to", STANDARD),
@@ -100,3 +118,12 @@ def test_a_deprecated_concept_without_a_replacement_has_no_replacement_key(kg) -
     metadata = OMOPAlchemyImplementation(kg=kg).entity_metadata_map(f"OMOP:{DEPRECATED}")
 
     assert "IAO:0100001" not in metadata
+
+
+def test_a_concept_with_a_maps_to_target_stands_for_it_alone(kg) -> None:
+    assert kg.standardise([SOURCE_WITH_EQUIVALENT]) == {SOURCE_WITH_EQUIVALENT: (STANDARD,)}
+    assert kg.standard_concept([SOURCE_WITH_EQUIVALENT]) == {SOURCE_WITH_EQUIVALENT: STANDARD}
+
+
+def test_a_concept_without_a_maps_to_target_stands_for_the_ends_of_its_other_edges(kg) -> None:
+    assert kg.standardise([REPLACED_SOURCE]) == {REPLACED_SOURCE: (OTHER_STANDARD,)}

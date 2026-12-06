@@ -65,7 +65,7 @@ An `EdgeFilter` selects edges, and every function that reads edges takes one: `k
 
 The edges of a relationship without a classification are skipped, so a filter never returns them.
 
-`DEFAULT_EDGE_FILTER` selects the active edges of every kind but `PredicateKind.METADATA`. It is the default of `kg.edges`, `kg.relationships`, the entailment methods and `traverse`, and the path searches use it with `within_domain=True`. Metadata relationships such as `Has Module` link every concept to a few vocabulary concepts, so a path or a walk through them connects unrelated concepts. Name `PredicateKind.METADATA` to read them, or pass `edge_filter=None` to select every classified relationship.
+`DEFAULT_EDGE_FILTER` selects the active edges of every kind but `PredicateKind.METADATA`. It is the default of `kg.edges`, `kg.relationships`, the entailment methods and `traverse`, and the path searches use it with `within_domain=True`. Metadata relationships such as `Has Module` link every concept to a few vocabulary concepts, so a path or a walk through them connects unrelated concepts. Name `PredicateKind.METADATA` to read them, or pass `edge_filter=None` to select every classified relationship. An `EdgeFilter()` without fields does the same, since it selects every kind, `METADATA` included.
 
 ```python
 from omop_graph.extensions.omop_alchemy import PredicateKind
@@ -76,6 +76,17 @@ for subject_id, relationship_id, object_id in kg.relationships(
     (concept_id,), edge_filter=hierarchy
 ):
     print(relationship_id, object_id)
+```
+
+To change one field and keep the default, start from `DEFAULT_EDGE_FILTER`:
+
+```python
+from dataclasses import replace
+from datetime import date
+
+from omop_graph.graph.edges import DEFAULT_EDGE_FILTER
+
+as_of_2024 = replace(DEFAULT_EDGE_FILTER, on=date(2024, 1, 1))
 ```
 
 ## Predicate Classification

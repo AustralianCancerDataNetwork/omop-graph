@@ -91,14 +91,14 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         )
 
     def _cross_references(
-        self, views: Iterable[ConceptView], source: str | None, subject: dict[int, CURIE]
+        self, views: Iterable[ConceptView], source: str | None
     ) -> Iterator[Mapping]:
         """Yield each concept's vocabulary code as an ``oio:hasDbXref`` mapping."""
         for view in views:
             if source is None or view.vocabulary_id == source:
                 vocabulary = self.codec.vocabulary_curie(view.vocabulary_id)
                 yield self._mapping(
-                    subject[view.concept_id],
+                    self.codec.concept_curie(view.concept_id),
                     HAS_DBXREF,
                     self.codec.code_curie(view.vocabulary_id, view.concept_code),
                     vocabulary,
@@ -140,20 +140,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 else narrowed_to_vocabularies(self._population, (source,))
             )
             for batch in self.kg.batches(self.kg.entities(concept_filter)):
-                subject = {concept_id: self.codec.concept_curie(concept_id) for concept_id in batch}
-                yield from self._cross_references(
-                    self.kg.concept_views(batch, sort=False), source, subject
-                )
+                yield from self._cross_references(self.kg.concept_views(batch, sort=False), source)
             return
         requested = as_list(curies)
         ids = self._resolve_concepts(requested)
-        concept_ids = tuple(dict.fromkeys(ids.values()))
-        for edge in self.kg.mappings(concept_ids, edge_filter, source):
+        for edge in self.kg.mappings(ids.values(), edge_filter, source):
             yield self._edge_mapping(edge, predicates)
-        subject = {concept_id: self.codec.concept_curie(concept_id) for concept_id in concept_ids}
-        yield from self._cross_references(
-            self.kg.concept_views(concept_ids, sort=False), source, subject
-        )
+        yield from self._cross_references(self.kg.concept_views(ids.values(), sort=False), source)
 
     @staticmethod
     def _match_predicate(predicate: PRED_CURIE, cardinality: MappingCardinality) -> PRED_CURIE:

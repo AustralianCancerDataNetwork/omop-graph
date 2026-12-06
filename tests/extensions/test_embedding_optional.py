@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 from fixtures.embedding_store import sqlite_vec_reader
-from oa_configurator.resolver import ResolvedModel, ResolvedProvider
+from fixtures.helpers import resolved_model
 from omop_alchemy.cdm.query import ConceptFilter
 from omop_emb import MetricType
 from omop_emb.utils.embedding_utils import EmbeddingConceptFilter
@@ -32,29 +32,11 @@ from omop_graph.reasoning import grounding as grounding_ext
 from omop_graph.reasoning.resolvers import resolvers as resolvers_ext
 
 
-def _make_resolved_model() -> ResolvedModel:
-    return ResolvedModel(
-        name="test-model",
-        provider=ResolvedProvider(
-            name="test-provider", provider="ollama", base_url="http://localhost:11434", api_key=None
-        ),
-        model="nomic-embed-text:v1.5",
-        embedding_dim=None,
-        document_prefix=None,
-        query_prefix=None,
-        embeddings=True,
-        tool_use=False,
-        structured_output=False,
-        extended_thinking=False,
-        configuration={},
-    )
-
-
 def _configuration(*, write: bool = False, compute_missing: bool = False):
     return KnowledgeGraphEmbeddingConfiguration(
         metric_type=MetricType.COSINE,
         backend=Mock(),
-        resolved_model=_make_resolved_model(),
+        resolved_model=resolved_model(),
         write=write,
         compute_missing_embeddings=compute_missing,
     )
@@ -179,12 +161,12 @@ class TestEmbeddingConfigurationValidation:
             KnowledgeGraphEmbeddingConfiguration(
                 metric_type=MetricType.COSINE,
                 backend=Mock(),
-                resolved_model=_make_resolved_model(),
+                resolved_model=resolved_model(),
                 compute_missing_embeddings=True,
             )
 
     def test_model_name_and_provider_type_derive_from_resolved_model(self):
-        resolved = _make_resolved_model()
+        resolved = resolved_model()
         cfg = KnowledgeGraphEmbeddingConfiguration(
             metric_type=MetricType.COSINE,
             backend=Mock(),

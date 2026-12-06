@@ -15,7 +15,7 @@ The queries cover:
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import cast
 
 from omop_alchemy.backends import (
@@ -574,27 +574,42 @@ def q_closure(
     return select(closure.c.origin, closure.c.reached).where(closure.c.origin != closure.c.reached)
 
 
-def _sharing(end: InstrumentedAttribute) -> ColumnElement[int]:
+def q_shared_ends(
+    concept_ids: Iterable[int], predicate_ids: Iterable[str], at_subject: bool
+) -> Select:
     """
-    Count the valid relationships of the same id that have the same concept at one end.
+    Count the valid relationships of each id that have each of some concepts at one end.
 
-    Self relationships are not counted, since they are not mappings. The count is of the
-    row that is correlated, so it is read for each row of the query it is used in.
+    Self relationships are not counted, since they are not mappings. The counts give the
+    cardinality of the rows of :func:`q_mappings`, and are queried apart from them, see
+    :meth:`MappingsMixin._shared_ends`.
+
+    Parameters
+    ----------
+    concept_ids : Iterable[int]
+        The concepts at the end that is counted.
+    predicate_ids : Iterable[str]
+        The relationship ids to count.
+    at_subject : bool
+        Count by the first concept of the relationships, or by the second if False.
+
+    Returns
+    -------
+    Select
+        A statement selecting ``concept_id``, ``relationship_id`` and ``n``.
     """
-    Other = aliased(Concept_Relationship)
-    other_end = (
-        Other.concept_id_1 if end is Concept_Relationship.concept_id_1 else Other.concept_id_2
-    )
+    end = Concept_Relationship.concept_id_1 if at_subject else Concept_Relationship.concept_id_2
     return (
-        select(func.count())
-        .select_from(Other)
-        .where(
-            other_end == end,
-            Other.relationship_id == Concept_Relationship.relationship_id,
-            Other.concept_id_1 != Other.concept_id_2,
-            normalised_flag_expr(Other.invalid_reason).is_(None),
+        select(
+            end.label("concept_id"), Concept_Relationship.relationship_id, func.count().label("n")
         )
-        .scalar_subquery()
+        .where(
+            end.in_(tuple(concept_ids)),
+            Concept_Relationship.relationship_id.in_(tuple(predicate_ids)),
+            Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
+            normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
+        )
+        .group_by(end, Concept_Relationship.relationship_id)
     )
 
 
@@ -603,6 +618,9 @@ def q_mappings(
 ) -> tuple[Select, ...]:
     """
     Query the edges of edge_filter with the vocabularies, codes and names of their concepts.
+
+    The rows have no cardinality. Counting it in this statement costs more than counting it
+    apart, see :func:`q_shared_ends`.
 
     Parameters
     ----------
@@ -637,8 +655,6 @@ def q_mappings(
                 Object.concept_code.label("object_code"),
                 Subject.concept_name.label("subject_name"),
                 Object.concept_name.label("object_name"),
-                _sharing(Concept_Relationship.concept_id_2).label("subjects_of_object"),
-                _sharing(Concept_Relationship.concept_id_1).label("objects_of_subject"),
             )
             .join(Subject, Subject.concept_id == Concept_Relationship.concept_id_1)
             .join(Object, Object.concept_id == Concept_Relationship.concept_id_2)

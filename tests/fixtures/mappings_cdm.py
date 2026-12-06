@@ -32,7 +32,7 @@ from omop_graph.extensions.omop_alchemy import (
 STANDARD, SOURCE_ICD, SOURCE_READ, BRAND, INGREDIENT, REPLACED, ICDO, SPACED = range(300, 308)
 UNIQUE_SOURCE, UNIQUE_STANDARD, SPLIT_SOURCE, SPLIT_A, SPLIT_B, OTHER_SOURCE = range(308, 314)
 SHARED_STANDARD, SHARED_OTHER, SHARED_SOURCE = range(314, 317)
-EQ_ONE, EQ_ONE_TARGET, EQ_SPLIT, EQ_SPLIT_A, EQ_SPLIT_B = range(317, 322)
+EQ_ONE, EQ_ONE_TARGET, EQ_SPLIT, EQ_SPLIT_A, EQ_SPLIT_B, MODULE = range(317, 323)
 SHARED_CODE = "SHARED"
 VOCABULARY_OF = {
     **dict.fromkeys(
@@ -59,6 +59,7 @@ PAIRS = (
     ("Brand name of", "Has brand name", PredicateKind.IDENTITY, "Near equivalence"),
     ("ICDO - SNOMED", "SNOMED - ICDO", PredicateKind.ASSOCIATION, "Mapping"),
     ("Concept replaced by", "Concept replaces", PredicateKind.IDENTITY, "Version lineage"),
+    ("Has Module", "Module of", PredicateKind.METADATA, "Module"),
 )
 
 
@@ -89,6 +90,7 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         concept(EQ_SPLIT),
         concept(EQ_SPLIT_A, vocabulary_id="LOINC"),
         concept(EQ_SPLIT_B, vocabulary_id="LOINC"),
+        concept(MODULE),
         *(
             Vocabulary(vocabulary_id=v, vocabulary_name=v, vocabulary_concept_id=i)
             for i, v in enumerate(vocabularies)
@@ -120,6 +122,7 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         *edge_pair(EQ_ONE, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_ONE_TARGET),
         *edge_pair(EQ_SPLIT, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_SPLIT_A),
         *edge_pair(EQ_SPLIT, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_SPLIT_B),
+        *edge_pair(STANDARD, "Has Module", "Module of", MODULE),
     ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

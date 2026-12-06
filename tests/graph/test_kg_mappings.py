@@ -206,3 +206,8 @@ def test_a_deprecated_concept_has_no_is_a_parents(hierarchy_kg) -> None:
 def test_the_is_a_parents_are_the_targets_of_active_is_a_edges(hierarchy_kg) -> None:
     assert set(hierarchy_kg.parents(LUNG_CANCER, isa_only=True)) == {CANCER, SMOKING_RELATED}
     assert set(hierarchy_kg.parents(CANCER, isa_only=True)) == {DISEASE, HIDDEN}
+
+
+def test_the_metadata_relationships_are_left_out_unless_the_filter_is_none(kg) -> None:
+    assert "Has Module" not in {edge.predicate_id for edge in kg.mappings([STANDARD])}
+    assert "Has Module" in {edge.predicate_id for edge in kg.mappings([STANDARD], None)}

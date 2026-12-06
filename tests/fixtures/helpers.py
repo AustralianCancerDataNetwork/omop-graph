@@ -9,6 +9,7 @@ from typing import Any
 
 import sqlalchemy as sa
 from oa_configurator import ResolvedCDMDatabase, ResolvedDatabase
+from oa_configurator.resolver import ResolvedModel, ResolvedProvider
 from omop_alchemy.cdm.model.vocabulary import Concept, Concept_Class, Domain, Vocabulary
 
 ATHENA_RELATIONSHIPS = Path(__file__).parent / "athena_relationships.csv"
@@ -16,6 +17,29 @@ ATHENA_RELATIONSHIPS = Path(__file__).parent / "athena_relationships.csv"
 
 Columns 1, 2 and 5 of the ``RELATIONSHIP.csv`` of that release.
 """
+
+
+STORED_MODEL = "nomic-embed-text:v1.5"
+"""The model that the resolved test model names."""
+
+
+def resolved_model() -> ResolvedModel:
+    """An embedding model resolved against a provider that is never contacted."""
+    return ResolvedModel(
+        name="test-model",
+        provider=ResolvedProvider(
+            name="test-provider", provider="ollama", base_url="http://localhost", api_key=None
+        ),
+        model=STORED_MODEL,
+        embedding_dim=None,
+        document_prefix=None,
+        query_prefix=None,
+        embeddings=True,
+        tool_use=False,
+        structured_output=False,
+        extended_thinking=False,
+        configuration={},
+    )
 
 
 def require_cdm(resolved: ResolvedDatabase | None) -> ResolvedCDMDatabase:

@@ -101,12 +101,12 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 * `descendants` of a concept near the top of a hierarchy return very many concepts.
 
 ### Mappings
-`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject. Both ends are named as their vocabulary names them, such as `ICD10CM:E11.9` and `SNOMED:44054006`, so `runoak normalize` and `runoak mappings -M` find the vocabulary by the prefix. A code that several concepts share is named by the concept's `OMOP:<concept_id>` CURIE instead, which is always unambiguous. Both forms are accepted wherever a concept is given.
+`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject. Both ends are named as their vocabulary names them, such as `ICD10CM:E11.9` and `SNOMED:44054006`, so `runoak normalize` and `runoak mappings -M` find the vocabulary by the prefix. A code that several concepts share is named by the concept's `OMOP:<concept_id>` CURIE instead, which is always unambiguous. Both forms are accepted wherever a concept is given. The cross-reference of a concept, `oio:hasDbXref`, is the exception: its subject is always the `OMOP` CURIE, since its object is already the vocabulary code. In one call a concept can be `ICD10CM:C301` on its mappings and `OMOP:301` on its cross-reference.
 
 | OMOP relationship | SSSOM predicate |
 | --- | --- |
 | Identity, exact equivalence (`SNOMED - LOINC eq`, the relationships OMOP tags as equivalent) | `skos:exactMatch` when one to one, otherwise `skos:closeMatch` |
-| Identity, near equivalence (`Maps to`, `Mapped from`, `Brand name of`) | `skos:closeMatch` |
+| Identity, near equivalence (`Maps to`, `Mapped from`, `Has standard brand`) | `skos:closeMatch` |
 | Association, mapping (`ICDO - SNOMED`) | `skos:relatedMatch` |
 | Concept vocabulary and code | `oio:hasDbXref` |
 

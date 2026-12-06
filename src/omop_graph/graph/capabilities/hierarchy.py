@@ -15,6 +15,7 @@ from ...extensions.omop_alchemy import (
 from ..edges import (
     IDENTITY_FILTER,
     IS_A_FILTER,
+    MAPS_TO_RELATIONSHIP_ID,
     EdgeFilter,
 )
 from ..nodes import (
@@ -307,8 +308,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         Find the standard concepts each concept stands for.
 
         A standard concept stands for itself. Any other concept stands for the standard
-        concepts at the end of its identity edges, such as ``Maps to`` and ``Concept
-        replaced by``, which may be several, and which this lists all of. Only a standard concept is a valid mapping
+        concepts at the end of its ``Maps to`` edges, which may be several, and which this
+        lists all of. Only a concept without a standard ``Maps to`` target stands for the
+        standard concepts at the end of its other edges of ``edge_filter``, such as ``Concept
+        replaced by``, since another relationship would add a second target to a concept that
+        has one. Only a standard concept is a valid mapping
         target, so an edge to any other concept is not followed. A classification concept
         stands for the standard concept it maps to, as an ATC class stands for its
         ingredient, and for none when it has no mapping.
@@ -340,16 +344,28 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
     ) -> dict[int, tuple[int, ...]]:
         """Standardise as :meth:`standardise` does, without checking that the concepts exist."""
         standard = self._standard_among(ids)
-        mapped: dict[int, set[int]] = {concept_id: set() for concept_id in ids}
         sources = tuple(concept_id for concept_id in ids if concept_id not in standard)
-        for subject_id, _, object_id in self.relationships(sources, edge_filter=edge_filter):
-            mapped[subject_id].add(object_id)
-        standard_targets = self._standard_among(set().union(*mapped.values()))
+        by_maps_to: dict[int, set[int]] = {concept_id: set() for concept_id in ids}
+        by_other: dict[int, set[int]] = {concept_id: set() for concept_id in ids}
+        for subject_id, predicate_id, object_id in self.relationships(
+            sources, edge_filter=edge_filter
+        ):
+            (by_maps_to if predicate_id == MAPS_TO_RELATIONSHIP_ID else by_other)[subject_id].add(
+                object_id
+            )
+        standard_targets = self._standard_among(
+            set().union(*by_maps_to.values(), *by_other.values())
+        )
         return {
             concept_id: (
                 (concept_id,)
                 if concept_id in standard
-                else tuple(sorted(mapped[concept_id] & standard_targets))
+                else tuple(
+                    sorted(
+                        by_maps_to[concept_id] & standard_targets
+                        or by_other[concept_id] & standard_targets
+                    )
+                )
             )
             for concept_id in ids
         }
