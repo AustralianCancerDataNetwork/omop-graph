@@ -54,6 +54,7 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     "ohdsi_ancestry": lambda kg, scope: kg.ohdsi_ancestry([LUNG_CANCER], concept_filter=scope),
     "obsolete_concepts": lambda kg, scope: kg.obsolete_concepts(concept_filter=scope),
     "parents": lambda kg, scope: kg.parents(LUNG_CANCER, isa_only=True, concept_filter=scope),
+    "children": lambda kg, scope: kg.children(CANCER, isa_only=True, concept_filter=scope),
     "pairwise_similarity": lambda kg, scope: kg.pairwise_similarity(
         LUNG_CANCER, CANCER, concept_filter=scope
     ),

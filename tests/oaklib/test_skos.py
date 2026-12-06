@@ -52,10 +52,22 @@ def test_the_broader_concepts_are_the_is_a_parents(hierarchy) -> None:
     assert list(hierarchy.broader(curie(HIDDEN))) == [curie(OUTER_ROOT)]
 
 
-def test_the_narrower_concepts_are_the_is_a_children_within_the_scope(hierarchy) -> None:
+def test_the_narrower_concepts_are_the_is_a_children_with_an_excluded_child_replaced(
+    hierarchy,
+) -> None:
     assert set(hierarchy.narrower(curie(DISEASE))) == {curie(CANCER), curie(SMOKING_RELATED)}
     assert set(hierarchy.narrower(curie(CANCER))) == {curie(LUNG_CANCER)}
-    assert list(hierarchy.narrower(curie(OUTER_ROOT))) == []
+    assert set(hierarchy.narrower(curie(OUTER_ROOT))) == {curie(CANCER)}
+
+
+def test_narrower_is_the_inverse_of_broader(hierarchy) -> None:
+    concepts = list(hierarchy.concepts())
+    broader = {c: set(hierarchy.broader(c)) for c in concepts}
+    narrower = {c: set(hierarchy.narrower(c)) for c in concepts}
+
+    assert {(a, b) for a, parents in broader.items() for b in parents} == {
+        (a, b) for b, children in narrower.items() for a in children
+    }
 
 
 def test_a_one_to_one_equivalence_is_exact(mappings) -> None:

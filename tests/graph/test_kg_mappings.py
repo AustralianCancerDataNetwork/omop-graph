@@ -194,6 +194,27 @@ def test_a_parent_the_scope_excludes_is_replaced_by_its_own_parents(hierarchy_kg
     }
 
 
+def test_a_child_the_scope_excludes_is_replaced_by_its_own_children(hierarchy_kg) -> None:
+    standard = ConceptFilter(require_standard=True, include_classification=True)
+
+    assert set(hierarchy_kg.children(OUTER_ROOT, isa_only=True, concept_filter=standard)) == {
+        CANCER
+    }
+    assert set(
+        hierarchy_kg.children(OUTER_ROOT, isa_only=True, concept_filter=ACTIVE_CONCEPTS)
+    ) == {HIDDEN}
+
+
+def test_a_scope_applies_to_the_is_a_children_only(hierarchy_kg) -> None:
+    with pytest.raises(ValueError, match="isa_only"):
+        hierarchy_kg.children(CANCER, concept_filter=ACTIVE_CONCEPTS)
+
+
+def test_the_is_a_children_are_the_sources_of_active_is_a_edges(hierarchy_kg) -> None:
+    assert set(hierarchy_kg.children(DISEASE, isa_only=True)) == {CANCER, SMOKING_RELATED}
+    assert hierarchy_kg.children(OUTDATED, isa_only=True) == ()
+
+
 def test_a_scope_applies_to_the_is_a_parents_only(hierarchy_kg) -> None:
     with pytest.raises(ValueError, match="isa_only"):
         hierarchy_kg.parents(CANCER, concept_filter=ACTIVE_CONCEPTS)

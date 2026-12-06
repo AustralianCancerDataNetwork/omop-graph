@@ -126,7 +126,8 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 `broader` and `narrower` are the `Is a` parents and children, and `exact` and `related` are the targets of the `skos:exactMatch` and `skos:relatedMatch` mappings of [Mappings](#mappings). `concepts` lists the entities of the adapter.
 
 * The interface has no method for close matches, and `Maps to` is a close match, so `exact` does not return the standard concept of a source code. Use `sssom_mappings` or `get_transitive_mappings_by_curie` for that.
-* `broader` replaces a parent outside the adapter's `concept_filter` by its own parents, as `hierarchical_parents` does. `narrower` leaves out a child outside it.
+* `broader` replaces a parent outside the adapter's `concept_filter` by its own parents, as `hierarchical_parents` does, and `narrower` replaces a child outside it by its own children, so `narrower` is the inverse of `broader`.
+* `exact` and `related` give the vocabulary code of the other end, such as `LOINC:C318`, or `OMOP:` and the concept id when more than one concept uses the code. `broader`, `narrower` and `concepts` give `OMOP:` and the concept id.
 * `Is a` is the closest relationship to `skos:broader` in OMOP, but it is a subclass relationship, which `skos:broader` does not require.
 
 ### Similarity and embeddings
