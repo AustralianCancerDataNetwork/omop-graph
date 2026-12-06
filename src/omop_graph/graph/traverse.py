@@ -32,6 +32,7 @@ class TerminationReason(StrEnum):
     SOURCE_EQUALS_TARGET = "source_equals_target"
     SHORTEST_PATHS_FOUND = "shortest_paths_found"
     NO_PATH = "no_path"
+    MAX_DEPTH = "max_depth"
 
 
 @dataclass(frozen=True)

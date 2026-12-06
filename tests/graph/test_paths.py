@@ -85,6 +85,16 @@ def test_unconnected_concepts_have_no_path(kg) -> None:
     assert trace.terminated_reason is TerminationReason.NO_PATH
 
 
+def test_a_search_that_runs_out_of_depth_says_so(kg) -> None:
+    paths, trace = find_shortest_paths(
+        kg, LUNG_CANCER, OUTER_ROOT, edge_filter=IS_A_FILTER, max_depth=2, traced=True
+    )
+
+    assert paths == []
+    assert trace is not None
+    assert trace.terminated_reason is TerminationReason.MAX_DEPTH
+
+
 def test_a_traced_search_records_how_it_ended(kg) -> None:
     paths, trace = find_shortest_paths(
         kg, LUNG_CANCER, DISEASE, edge_filter=IS_A_FILTER, traced=True

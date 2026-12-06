@@ -338,6 +338,9 @@ def find_shortest_paths(
     Each step reads the edges of a whole frontier in one query, from the end with fewer
     concepts to expand. The result does not depend on the order the database returns edges in.
 
+    The trace ends with ``MAX_DEPTH`` when ``max_depth`` ran out while both ends could still
+    expand, and with ``NO_PATH`` when one end had reached everything it can.
+
     Parameters
     ----------
     kg : KnowledgeGraph
@@ -392,7 +395,11 @@ def find_shortest_paths(
             break
 
     if not meeting_nodes:
-        reason = TerminationReason.NO_PATH
+        reason = (
+            TerminationReason.MAX_DEPTH
+            if forward.frontier and backward.frontier
+            else TerminationReason.NO_PATH
+        )
         paths: list[GraphPath] = []
     else:
         reason = TerminationReason.SHORTEST_PATHS_FOUND

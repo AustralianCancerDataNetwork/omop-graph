@@ -19,7 +19,7 @@ for path in paths:
 * The default filter follows active edges within one domain. Pass `EdgeFilter(within_domain=False)` to cross domains, for example along `Has finding site`.
 * `max_depth` is the most steps a path may have, as in `traverse`. The two ends of the search share it, and paths longer than it are not found.
 * Each step reads the edges of a whole frontier in one query, from the end with fewer concepts to expand, so the queries made depend on the depth of the search and not on the number of concepts. The edges of one frontier are held in memory at a time.
-* A search stops as soon as an end has nothing left to expand, because then no path exists.
+* A search stops as soon as an end has nothing left to expand, because then no path exists. If `max_depth` runs out while both ends could still expand, the trace says `MAX_DEPTH`.
 * When there are more than `max_paths` shortest paths, the ones through the lowest concept id where the two ends meet come first. The result does not depend on the order in which the database returns the edges.
 * A concept to itself gives one empty path.
 * `traced=True` also returns a `GraphTrace` of the search, which shows why a path was or was not found. It lists each concept expanded with the edges read from it and its depth, counted from the end of the search that expanded it, and says why the search stopped as a `TerminationReason`.

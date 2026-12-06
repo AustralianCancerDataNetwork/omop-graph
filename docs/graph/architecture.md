@@ -30,7 +30,7 @@ A scope is a `ConceptFilter` from omop-alchemy. The methods that report or count
 
 ## Optional parts
 
-Embeddings need the optional `omop-emb` package. Only `omop_graph.graph.capabilities.embeddings` imports it when it is used. `omop_graph.graph.scoring` and `omop_graph.reasoning.grounding` import its types under `TYPE_CHECKING`, so the whole package imports without it.
+Embeddings need the optional `omop-emb` package. Only `omop_graph.graph.capabilities.embeddings` imports it when it is used. `omop_graph.reasoning.scoring` and `omop_graph.reasoning.grounding` import its types under `TYPE_CHECKING`, so the whole package imports without it.
 
 ## Package root
 
