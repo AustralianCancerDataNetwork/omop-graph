@@ -7,20 +7,24 @@ import pytest
 from fixtures.edge_list import EdgeList
 from fixtures.helpers import graph_path
 from fixtures.hierarchy_cdm import (
+    BEYOND,
     CANCER,
     DISEASE,
     HIDDEN,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
     OUTER_ROOT,
     SMOKING_RELATED,
+    UNMAPPED,
+    UPDATED,
     hierarchy_cdm,
 )
+from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph import paths as paths_module
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import IS_A_FILTER, EdgeFilter
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
 from omop_graph.graph.paths import GraphPath, find_shortest_paths
 from omop_graph.graph.traverse import TerminationReason
 
@@ -78,7 +82,7 @@ def test_max_paths_limits_the_result(search) -> None:
 
 
 def test_unconnected_concepts_have_no_path(kg) -> None:
-    paths, trace = find_shortest_paths(kg, ORPHAN, DISEASE, traced=True)
+    paths, trace = find_shortest_paths(kg, UNMAPPED, DISEASE, traced=True)
 
     assert paths == []
     assert trace is not None
@@ -116,7 +120,7 @@ def test_a_traced_search_of_a_concept_to_itself_says_so(kg) -> None:
 
 def test_an_untraced_search_returns_no_trace(kg) -> None:
     assert find_shortest_paths(kg, LUNG_CANCER, DISEASE)[1] is None
-    assert find_shortest_paths(kg, ORPHAN, DISEASE)[1] is None
+    assert find_shortest_paths(kg, UNMAPPED, DISEASE)[1] is None
     assert find_shortest_paths(kg, DISEASE, DISEASE)[1] is None
 
 
@@ -364,3 +368,38 @@ def test_the_first_standard_concept_of_a_path_is_the_first_one_met() -> None:
     assert graph_path((1, True, "Is a", 2, True)).get_first_standard_concept_id() == 1
     assert graph_path((1, False, "Is a", 2, False)).get_first_standard_concept_id() is None
     assert GraphPath(()).get_first_standard_concept_id() is None
+
+
+def test_a_path_does_not_pass_through_a_deprecated_concept_by_default(search) -> None:
+    assert search(CANCER, BEYOND, edge_filter=IS_A_FILTER) == []
+
+
+def test_a_path_passes_through_every_concept_when_through_selects_every_concept(search) -> None:
+    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER, through=ALL_CONCEPTS)) == [
+        (CANCER, UPDATED, BEYOND)
+    ]
+
+
+def test_a_path_does_not_pass_through_a_concept_that_through_does_not_select(search) -> None:
+    assert search(CANCER, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS) == []
+    assert search(LUNG_CANCER, OUTER_ROOT, edge_filter=IS_A_FILTER, through=STANDARD_CONCEPTS) == []
+
+
+def test_a_path_can_end_on_a_concept_that_through_does_not_select(search) -> None:
+    assert _routes(
+        search(LUNG_CANCER, HIDDEN, edge_filter=IS_A_FILTER, through=STANDARD_CONCEPTS)
+    ) == [(LUNG_CANCER, CANCER, HIDDEN)]
+    assert _routes(search(CANCER, UPDATED, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (CANCER, UPDATED)
+    ]
+
+
+def test_a_path_can_start_on_a_concept_that_through_does_not_select(search) -> None:
+    assert _routes(search(UPDATED, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (UPDATED, BEYOND)
+    ]
+
+
+def test_a_through_that_sets_a_limit_is_refused(search) -> None:
+    with pytest.raises(ValueError, match="limit"):
+        search(CANCER, BEYOND, through=ConceptFilter(limit=1))

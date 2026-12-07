@@ -49,7 +49,7 @@ class GroundingConstraints:
     Parameters
     ----------
     parent_ids : tuple[int, ...], optional
-        OMOP Concept IDs that act as required ancestors for any valid result. When
+        concept_ids that act as required ancestors for any valid result. When
         None, grounding is unconstrained: candidates are still resolved and
         standardized via identity hops, but without ancestor verification. This
         trades disambiguation power for coverage. Results are ranked by relevance
@@ -77,6 +77,8 @@ class GroundingConstraints:
     ``min_levels_of_separation`` is the length of the shortest chain of ancestry-defining
     relationships. ``concept_ancestor`` merges all such relationship types and does not
     record which one produced a level, so one level is not necessarily one ``Is a`` step.
+    A level of 0 between two different concept_ids counts, such as a branded drug and its
+    clinical drug, and has ``StandardConcept.separation`` 0.
     The same value is ``StandardConcept.separation``, which ranks the results.
     """
 

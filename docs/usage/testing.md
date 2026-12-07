@@ -27,7 +27,7 @@ The tests are grouped by what they cover, in folders under `tests`:
 
 The default suite runs graph queries against an **in-memory SQLite mock CDM** (`tests/fixtures/mock_cdm.py`'s `mock_cdm_engine_sqlite` fixture, used by `mock_cdm_kg`). PostgreSQL-only integration tests use the separate `mock_cdm_engine` fixture and oa-configurator's isolated test database fixture. Current SQLite coverage includes:
 
-- Grounding behavior from text inputs to expected OMOP concept IDs
+- Grounding behavior from text inputs to expected concept_ids
 - The knowledge graph: edge selection, traversal, enumeration and the two kinds of ancestry
 - The relationship classification data and loader
 - The oaklib adapter, one file per interface, each on a small CDM built row by row, and a compliance test that every method an implemented interface leaves unimplemented is either implemented or registered as unsupported

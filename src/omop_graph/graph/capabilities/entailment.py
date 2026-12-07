@@ -55,9 +55,9 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
         Parameters
         ----------
         subjects : tuple[int, ...] | None
-            Subject concept ids.
+            Subject concept_ids.
         objects : tuple[int, ...] | None
-            Object concept ids. At least one of subjects and objects is required.
+            Object concept_ids. At least one of subjects and objects is required.
         edge_filter : EdgeFilter, optional
             Which asserted relationships to start from, as in :meth:`relationships`.
         concept_filter : ConceptFilter, optional
@@ -116,7 +116,7 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
 
     def _warn_outside_scope(self, objects: tuple[int, ...], concept_filter: ConceptFilter) -> None:
         """Log the requested objects that concept_filter excludes, which are not entailed."""
-        outside = sorted(set(objects) - self._within(objects, concept_filter))
+        outside = sorted(set(objects) - self.within(objects, concept_filter))
         if outside:
             logger.warning(
                 "The concepts %s are outside the concept_filter, so no relationship is "
@@ -314,7 +314,7 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
         receive an edge and the objects an edge is entailed to. An edge asserted to an
         object is always reported.
         """
-        in_scope = set(objects) if concept_filter is None else self._within(objects, concept_filter)
+        in_scope = set(objects) if concept_filter is None else self.within(objects, concept_filter)
         descendants = self._closure(objects, SUBSUMES_FILTER)
         targets_by_filler: dict[int, list[int]] = defaultdict(list)
         for target, below in descendants.items():

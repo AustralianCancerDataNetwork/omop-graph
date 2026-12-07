@@ -39,6 +39,7 @@ from omop_graph.graph.model.edges import (
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.graph.model.nodes import ConceptView, Standardness
 from omop_graph.graph.model.scope import (
+    ACTIVE_CONCEPTS,
     STANDARD_CONCEPTS,
     every_concept,
     left_out,
@@ -75,11 +76,10 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         for the concept itself. Off by default, since the result then holds concepts that
         no stored edge connects to the concept.
     closure_mode : ClosureMode
-        Where the ancestors and descendants of a standard concept are read from, see
-        :class:`ClosureMode`. ``AUTO`` reads ``concept_ancestor`` when the predicate is
-        ``Is a``, which also holds drug and cohort ancestry, and ``WALK`` follows the
-        ``Is a`` edges. A call with another predicate, or with several, walks under
-        ``AUTO``. The graphs always walk.
+        Where ``ancestors`` and ``descendants`` read from when no predicates are given, see
+        :class:`ClosureMode`. ``TABLE`` reads ``concept_ancestor``, which also holds drug and
+        cohort ancestry, and ``WALK`` follows the ``Is a`` edges. A call with predicates, and
+        the graphs, always walk the edges.
 
     Raises
     ------
@@ -93,7 +93,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         kg: KnowledgeGraph,
         concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
         **kwargs,
     ):
         if concept_filter.limit is not None or concept_filter.concept_ids is not None:
@@ -156,7 +156,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         self, curies: Iterable[CURIE], *, verify: bool = True
     ) -> dict[CURIE, int]:
         """
-        Concept ids of the CURIEs that name a concept, each CURIE once, others left out.
+        concept_ids of the CURIEs that name a concept, each CURIE once, others left out.
 
         A CURIE that names no concept, or an ``OMOP`` CURIE of a concept that does not
         exist, is left out and one info message names them, except the CURIEs of
@@ -188,7 +188,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         return resolved
 
     def _resolve_pair(self, first: CURIE, second: CURIE) -> tuple[int, int] | None:
-        """The concept ids of two CURIEs in order, which may be one concept, or None if either is missing."""
+        """The concept_ids of two CURIEs in order, which may be one concept, or None if either is missing."""
         ids = self._resolve_concepts([first, second])
         return (ids[first], ids[second]) if first in ids and second in ids else None
 
@@ -424,17 +424,20 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
 
     def _enumerate(
         self,
-        build: Callable[[ConceptFilter, EdgeFilter | None], Iterable[int]],
+        build: Callable[..., Iterable[int]],
         predicates: Iterable[PRED_CURIE] | None,
         concept_filter: ConceptFilter,
     ) -> Iterator[CURIE]:
-        """Yield the concepts build selects, over the closure or over the named predicates."""
-        edge_filter = (
-            None
-            if predicates is None
-            else EdgeFilter(predicate_ids=self.codec.relationship_ids(predicates))
-        )
-        for cid in build(concept_filter, edge_filter):
+        """Yield the concepts build selects, from the table or over the named predicates."""
+        if predicates is None:
+            found = build(concept_filter, closure_mode=ClosureMode.TABLE)
+        else:
+            found = build(
+                concept_filter,
+                EdgeFilter(predicate_ids=self.codec.relationship_ids(predicates)),
+                closure_mode=ClosureMode.WALK,
+            )
+        for cid in found:
             yield self.codec.concept_curie(cid)
 
     def roots(
@@ -453,7 +456,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         predicates. If no concept has an edge for a predicate, or no predicate is named, then
         no concept has a parent through it, so every concept is a root. ``ignore_owl_thing`` and
         ``annotated_roots`` have no effect.
-        ``id_prefixes`` are vocabulary ids or CURIE prefixes.
+        ``id_prefixes`` are vocabulary_ids or CURIE prefixes.
         """
         return self._enumerate(
             self.kg.roots, predicates, self._scope(filter_obsoletes, id_prefixes)
@@ -726,7 +729,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         """
         reported: dict[int, None] = {}
         seen = {concept_id}
-        step = self.kg.closure([concept_id], edge_filter, max_levels=1)
+        step = self.kg.closure([concept_id], edge_filter, ACTIVE_CONCEPTS, max_levels=1)
         neighbours = tuple(sorted(step[concept_id]))
         while neighbours:
             seen.update(neighbours)
@@ -739,7 +742,11 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
                     "neighbours.",
                     left_out(hidden),
                 )
-            further = self.kg.closure(hidden, edge_filter, max_levels=1) if hidden else {}
+            further = (
+                self.kg.closure(hidden, edge_filter, ACTIVE_CONCEPTS, max_levels=1)
+                if hidden
+                else {}
+            )
             neighbours = tuple(sorted(set().union(*further.values()) - seen))
         return tuple(reported)
 

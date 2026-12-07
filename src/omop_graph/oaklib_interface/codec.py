@@ -47,7 +47,7 @@ class OMOPCodec:
     Parameters
     ----------
     kg : KnowledgeGraph
-        The Knowledge Graph used to resolve ``vocab:code`` CURIEs.
+        The Knowledge Graph used to resolve ``vocabulary_id:concept_code`` CURIEs.
     """
 
     def __init__(self, kg: KnowledgeGraph):
@@ -117,7 +117,7 @@ class OMOPCodec:
         ids = self._vocabulary_ids_by_prefix.get(prefix, ())
         if len(ids) > 1:
             logger.warning(
-                "The prefix %r stands for several vocabularies (%s). Use a vocabulary id.",
+                "The prefix %r stands for several vocabularies (%s). Use a vocabulary_id.",
                 prefix,
                 ", ".join(ids),
             )
@@ -126,9 +126,9 @@ class OMOPCodec:
 
     def code_curie(self, vocabulary_id: str, concept_code: str) -> CURIE:
         """
-        Convert a vocabulary and concept code to a CURIE, for example ``SNOMED:254637007``.
+        Convert a vocabulary_id and concept_code to a CURIE, for example ``SNOMED:254637007``.
 
-        The code is percent-encoded, so ``[iU]/L`` in ``UCUM`` gives ``UCUM:%5BiU%5D%2FL``.
+        The concept_code is percent-encoded, so ``[iU]/L`` in ``UCUM`` gives ``UCUM:%5BiU%5D%2FL``.
         """
         return ":".join((self.vocabulary_prefix(vocabulary_id), quote(concept_code, safe="")))
 
@@ -201,12 +201,12 @@ class OMOPCodec:
 
     def concept_curie(self, concept_id: int) -> CURIE:
         """
-        Convert an OMOP concept id to a CURIE.
+        Convert an concept_id to a CURIE.
 
         Parameters
         ----------
         concept_id : int
-            The OMOP concept id.
+            The concept_id.
 
         Returns
         -------
@@ -223,12 +223,12 @@ class OMOPCodec:
         return ":".join((OMOP_PREFIX, str(concept_id)))
 
     MAX_CONCEPT_ID: ClassVar[int] = 2**31 - 1
-    """The largest concept id the OMOP ``integer`` column holds."""
+    """The largest concept_id the OMOP ``integer`` column holds."""
 
     @classmethod
     def _is_concept_id(cls, local: str) -> bool:
         """
-        Whether local is the canonical decimal form of a concept id.
+        Whether local is the canonical decimal form of a concept_id.
 
         Leading zeros are not canonical, so each concept has one ``OMOP`` spelling, and a
         number beyond the column is no concept, as the database would reject it.
@@ -242,22 +242,22 @@ class OMOPCodec:
 
     @staticmethod
     def is_omop_prefix(prefix: str) -> bool:
-        """Return True for the ``OMOP`` prefix, whose local part is the concept id."""
+        """Return True for the ``OMOP`` prefix, whose local part is the concept_id."""
         return prefix == OMOP_PREFIX
 
     def resolve_reference(self, reference: str) -> int | None:
         """
-        Resolve a bare concept id or a CURIE to an OMOP concept id.
+        Resolve a bare concept_id or a CURIE to an concept_id.
 
         Parameters
         ----------
         reference : str
-            A concept id such as ``"12345"``, or any CURIE accepted by :meth:`resolve_concept`.
+            A concept_id such as ``"12345"``, or any CURIE accepted by :meth:`resolve_concept`.
 
         Returns
         -------
         int | None
-            The OMOP concept id, or None when the reference names no concept.
+            The concept_id, or None when the reference names no concept.
         """
         if ":" not in reference:
             reference = self.concept_curie(int(reference)) if reference.isdecimal() else reference
@@ -269,13 +269,13 @@ class OMOPCodec:
 
     def concept_candidates(self, curie: CURIE) -> tuple[int, ...]:
         """
-        The OMOP concept ids a CURIE can name.
+        The concept_ids a CURIE can name.
 
-        An ``OMOP`` CURIE carries the id itself. Any other prefix is read as
-        ``vocab:code``, where the prefix is a ``vocabulary_id`` or its CURIE prefix and
-        the code is percent-encoded. OMOP does not keep a code unique, so the valid
-        concepts are preferred over deprecated ones, and several remain when they share
-        the code.
+        An ``OMOP`` CURIE carries the concept_id itself. Any other prefix is read as
+        ``vocabulary_id:concept_code``, where the prefix is a ``vocabulary_id`` or its CURIE
+        prefix and the concept_code is percent-encoded. The OMOP CDM does not keep
+        concept_code unique, so the valid concept_ids are preferred over deprecated ones,
+        and several remain when they share the concept_code.
 
         Parameters
         ----------
@@ -285,7 +285,7 @@ class OMOPCodec:
         Returns
         -------
         tuple[int, ...]
-            The concept ids, empty when the CURIE names no concept. An ``OMOP`` CURIE is
+            The concept_ids, empty when the CURIE names no concept. An ``OMOP`` CURIE is
             only parsed, so the adapter checks it against the concept table.
         """
         prefix, separator, local = curie.partition(":")
@@ -299,10 +299,10 @@ class OMOPCodec:
 
     def resolve_concept(self, curie: CURIE) -> int | None:
         """
-        Resolve a CURIE to an OMOP concept id.
+        Resolve a CURIE to a concept_id.
 
-        When several concepts share the code of a ``vocab:code`` CURIE, a warning lists
-        them and the CURIE is unresolved, see :meth:`concept_candidates`.
+        When several concept_ids share the concept_code of a ``vocabulary_id:concept_code``
+        CURIE, a warning lists them and the CURIE is unresolved, see :meth:`concept_candidates`.
 
         Parameters
         ----------
@@ -312,7 +312,7 @@ class OMOPCodec:
         Returns
         -------
         int | None
-            The OMOP concept id, or None when the CURIE names no concept or is ambiguous.
+            The concept_id, or None when the CURIE names no concept or is ambiguous.
             An ``OMOP`` CURIE is only parsed, so the adapter checks it against the concept table.
         """
         candidates = self.concept_candidates(curie)

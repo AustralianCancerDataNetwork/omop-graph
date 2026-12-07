@@ -10,20 +10,21 @@ from fixtures.hierarchy_cdm import (
     HIDDEN,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
     SOURCE_LUNG,
     SOURCE_TWO,
     THORAX_ORGAN,
+    UNMAPPED,
+    UPDATED,
     hierarchy_cdm,
 )
+from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import SUBSUMES_FILTER, EdgeFilter
+from omop_graph.graph.model.edges import SUBSUMES_FILTER
 from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 
 
@@ -38,11 +39,11 @@ def test_a_non_standard_concept_reaches_nothing_unless_it_stands_in(kg) -> None:
 
 
 def test_a_non_standard_concept_reaches_its_standard_concept_and_its_ancestors(kg) -> None:
-    reached = kg.closure([SOURCE, SOURCE_LUNG, ORPHAN], standardise=True)
+    reached = kg.closure([SOURCE, SOURCE_LUNG, UNMAPPED], standardise=True)
 
     assert reached[SOURCE] == {LUNG_CANCER, CANCER, SMOKING_RELATED, DISEASE, HIDDEN, OUTER_ROOT}
     assert reached[SOURCE_LUNG] == {LUNG, THORAX_ORGAN}
-    assert reached[ORPHAN] == frozenset()
+    assert reached[UNMAPPED] == frozenset()
 
 
 def test_the_walk_passes_through_an_active_concept_and_not_through_a_deprecated_one(kg) -> None:
@@ -50,19 +51,26 @@ def test_the_walk_passes_through_an_active_concept_and_not_through_a_deprecated_
 
     assert HIDDEN in reached
     assert OUTER_ROOT in reached
-    assert OUTDATED not in reached
+    assert UPDATED not in reached
     assert BEYOND not in reached
 
 
-def test_a_deprecated_concept_reaches_nothing(kg) -> None:
-    assert kg.closure([OUTDATED])[OUTDATED] == frozenset()
+def test_a_deprecated_end_is_reported_when_the_scope_selects_it_but_not_walked_through(kg) -> None:
+    reached = kg.closure([CANCER], concept_filter=None)[CANCER]
+
+    assert UPDATED in reached
+    assert BEYOND not in reached
 
 
-def test_every_edge_is_followed_when_deprecated_ones_are_asked_for(kg) -> None:
-    every_edge = EdgeFilter(predicate_ids=frozenset({"Is a"}), active_only=False)
+def test_a_deprecated_start_is_walked_from_since_the_start_is_given(kg) -> None:
+    assert kg.closure([UPDATED])[UPDATED] == {BEYOND}
 
-    assert {OUTDATED, BEYOND} <= kg.closure([CANCER], edge_filter=every_edge)[CANCER]
-    assert kg.closure([OUTDATED], edge_filter=every_edge)[OUTDATED] == {BEYOND}
+
+def test_every_concept_is_walked_through_when_through_selects_every_concept(kg) -> None:
+    everything = kg.closure([CANCER], concept_filter=None, through=ConceptFilter())[CANCER]
+
+    assert {UPDATED, BEYOND} <= everything
+    assert kg.closure([UPDATED], concept_filter=None, through=ConceptFilter())[UPDATED] == {BEYOND}
 
 
 def test_a_concept_with_several_standard_concepts_reaches_what_each_of_them_reaches(kg) -> None:
@@ -91,10 +99,10 @@ def test_standardise_walks_down_from_the_standard_concepts(kg) -> None:
 
 
 def test_standardise_keeps_every_requested_concept_and_none_twice(kg) -> None:
-    reached = kg.closure([SOURCE, SOURCE, ORPHAN], standardise=True)
+    reached = kg.closure([SOURCE, SOURCE, UNMAPPED], standardise=True)
 
-    assert set(reached) == {SOURCE, ORPHAN}
-    assert reached[ORPHAN] == frozenset()
+    assert set(reached) == {SOURCE, UNMAPPED}
+    assert reached[UNMAPPED] == frozenset()
 
 
 def test_a_walk_from_a_concept_that_does_not_exist_names_every_missing_concept(kg) -> None:

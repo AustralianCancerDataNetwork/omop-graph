@@ -150,6 +150,29 @@ def classified(
     )
 
 
+def is_a_classification() -> list:
+    """The ``Is a`` and ``Subsumes`` relationships, classified as the hierarchy."""
+    return [
+        relationship("Is a", "Subsumes"),
+        relationship("Subsumes", "Is a"),
+        relationship_class(PredicateKind.HIERARCHY, "Taxonomic - up"),
+        relationship_class(PredicateKind.HIERARCHY, "Taxonomic - down"),
+        classified(
+            "Is a",
+            PredicateKind.HIERARCHY,
+            "Taxonomic - up",
+            generalises=True,
+            direction=HierarchyDirection.UP,
+        ),
+        classified(
+            "Subsumes",
+            PredicateKind.HIERARCHY,
+            "Taxonomic - down",
+            direction=HierarchyDirection.DOWN,
+        ),
+    ]
+
+
 CDM_MODELS: tuple[type[Base], ...] = (
     Concept,
     Concept_Ancestor,

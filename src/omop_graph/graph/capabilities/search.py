@@ -54,7 +54,7 @@ class SearchMixin(EnumerationMixin):
             ``limit``.
         sort : bool
             Whether to order the matches by quality. Without it, a limit keeps the lowest
-            concept ids.
+            concept_ids.
         limit : int, optional
             The most matches to read.
 
@@ -140,12 +140,12 @@ class SearchMixin(EnumerationMixin):
             matching synonyms counts once, so more rows are read until the limit is met
             or the matches run out.
         identifiers : Iterable[int]
-            Concepts the term names as an identifier, such as by code.
+            The concept_ids the term names as an identifier, such as by concept_code.
 
         Yields
         ------
         int
-            Concept ids.
+            The concept_ids.
         """
         _require_scope(concept_filter)
         found: dict[int, None] = {}
@@ -188,7 +188,7 @@ class SearchMixin(EnumerationMixin):
 
     def concept_ids_by_label(self, label: str) -> tuple[int, ...]:
         """
-        Find concept IDs that match the label exactly (case-insensitive).
+        Find concept_ids that match the label exactly (case-insensitive).
 
         Parameters
         ----------

@@ -8,9 +8,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from omop_alchemy.cdm.query import ConceptFilter
+
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
 from omop_graph.graph.model.nodes import ConceptView
+from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS, _require_scope
 from omop_graph.graph.paths import DEFAULT_PATH_FILTER, Node
 from omop_graph.reasoning.resolvers import CandidateHit
 
@@ -49,7 +52,7 @@ class StandardConcept:
     Attributes
     ----------
     concept_id : int
-        The OMOP Concept ID of the resolved standard concept.
+        The concept_id of the resolved standard concept.
     concept_name : str
         The name of the resolved standard concept.
     separation : int
@@ -62,7 +65,7 @@ class StandardConcept:
             from the original found concept to the standard concept.
         This is the only distance field consumed by scoring (``scoring.py``'s parsimony penalty).
     original_id : int
-        The OMOP Concept ID of the original candidate that search started from.
+        The concept_id of the original candidate that search started from.
     original_name : str
         The name of the original candidate concept.
     matched_concept_label : str
@@ -88,6 +91,11 @@ class StandardConcept:
     identity_hops: int = 0
 
 
+def _passing(kg: KnowledgeGraph, through: ConceptFilter, concept_ids: set[int]) -> set[int]:
+    """The concept_ids among concept_ids that through selects, all of them if it selects every concept_id."""
+    return concept_ids if through.is_empty() else kg.within(concept_ids, through)
+
+
 def _load_views(
     kg: KnowledgeGraph, views: dict[int, ConceptView], concept_ids: Iterable[int]
 ) -> None:
@@ -101,6 +109,7 @@ def find_standard_paths(
     targets: tuple[int, ...] | None,
     candidates: Sequence[CandidateHit],
     edge_filter: EdgeFilter = DEFAULT_PATH_FILTER,
+    through: ConceptFilter = ANY_STANDARD_CONCEPTS,
     max_depth: int = 6,
     max_concepts: int | None = None,
 ) -> list[list[StandardConcept]]:
@@ -135,7 +144,7 @@ def find_standard_paths(
     kg : KnowledgeGraph
         The graph instance.
     targets : tuple of int, optional
-        Ancestor concept IDs to verify candidates against. A result is produced for
+        Ancestor concept_ids to verify candidates against. A result is produced for
         each target that a reached standard concept is a genuine descendant of. When
         None or empty, no ancestor verification is performed (see above).
     candidates : Sequence of CandidateHit
@@ -144,6 +153,13 @@ def find_standard_paths(
         Which edges to traverse. Defaults to active edges within a domain. Callers
         in the grounding pipeline restrict it to ``PredicateKind.IDENTITY``, limiting
         traversal to Maps-to relationships between non-standard and standard concepts.
+    through : ConceptFilter
+        The concept_ids the search may continue from, besides the candidate it starts at.
+        A standard concept_id that through does not select can still be found, but the
+        search does not continue from it. A concept_id that is not standard ends a branch
+        unless through selects it. The default is every standard and classification
+        concept_id, active or not, so the search continues from a deprecated standard
+        concept_id to the one that replaces it. It must not set ``limit``.
     max_depth : int
         Maximum min_levels_of_separation permitted in the concept_ancestor check when
         ``targets`` is given, or maximum identity-hop count permitted when ``targets``
@@ -168,6 +184,7 @@ def find_standard_paths(
     # Placeholder for the non-parent-ID grounding so the target accumulation works
     unconstrained_placeholder: int = 0
 
+    _require_scope(through)
     kg.require_concepts(candidate.concept_id for candidate in candidates)
     views: dict[int, ConceptView] = {}
     _load_views(kg, views, (candidate.concept_id for candidate in candidates))
@@ -227,11 +244,13 @@ def find_standard_paths(
                 tuple({item.node.concept_id for item in standard_items}), targets
             )
 
+            continuing = _passing(kg, through, {item.node.concept_id for item in standard_items})
             for item in standard_items:
                 ancestor_matches = multi_ancestors.get(item.node.concept_id)
                 if not ancestor_matches:
                     # No target is an ancestor, so keep walking (e.g. to a replacement).
-                    expand_items.append(item)
+                    if item.iterations == 0 or item.node.concept_id in continuing:
+                        expand_items.append(item)
                     continue
                 found = found_standard_concepts[item.candidate_index]
                 for target_id, potential_ancestor in ancestor_matches.items():
@@ -262,6 +281,11 @@ def find_standard_paths(
                 "Skipped edges to %d concepts that do not exist: %s", len(missing), missing
             )
 
+        continuing = _passing(
+            kg,
+            through,
+            {o for o in reached_ids if (v := views.get(o)) is not None and not v.standard_concept},
+        )
         for item in expand_items:
             next_iterations = item.iterations + 1
             visited = visited_min_iteration[item.candidate_index]
@@ -269,8 +293,11 @@ def find_standard_paths(
             for object_id in dict.fromkeys(object_ids_by_subject[item.node.concept_id]):
                 object_view = views.get(object_id)
 
-                # Only standard concepts are walked to, so a non-standard one ends the branch.
-                if object_view is None or not object_view.standard_concept:
+                # A concept_id that is not standard is walked to only if through selects it.
+                if object_view is None:
+                    continue
+                is_standard = bool(object_view.standard_concept)
+                if not is_standard and object_id not in continuing:
                     continue
 
                 # Early-stop for unconstrained mode:
@@ -285,7 +312,7 @@ def find_standard_paths(
 
                 queue.append(
                     QueueItem(
-                        node=Node(concept_id=object_id, is_standard=True),
+                        node=Node(concept_id=object_id, is_standard=is_standard),
                         candidate_index=item.candidate_index,
                         iterations=next_iterations,
                     )

@@ -12,21 +12,22 @@ from fixtures.hierarchy_cdm import (
     IN_SCOPE,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
     SOURCE_TWO,
+    UNMAPPED,
+    UPDATED,
     hierarchy_cdm,
 )
 from omop_alchemy.cdm.query import ConceptFilter
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import ClosureMode
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
 
-AUTO = ClosureMode.AUTO
+TABLE = ClosureMode.TABLE
 
 
 @pytest.fixture(scope="module")
@@ -61,14 +62,18 @@ def test_a_standard_concept_reaches_no_non_standard_concept(kg) -> None:
     assert HIDDEN not in kg.common_ancestors(LUNG_CANCER, CANCER)
 
 
-def test_a_non_standard_concept_is_walked_through_the_non_standard_concepts(kg) -> None:
-    assert kg.common_ancestors(HIDDEN, CANCER) == {OUTER_ROOT}
+def test_a_non_standard_concept_has_no_ancestry_in_the_table_and_is_walked_in_walk_mode(kg) -> None:
+    assert kg.common_ancestors(HIDDEN, CANCER) == frozenset()
+    assert kg.common_ancestors(HIDDEN, CANCER, closure_mode=ClosureMode.WALK) == {
+        HIDDEN,
+        OUTER_ROOT,
+    }
 
 
 def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
     found = kg.common_ancestors(LUNG_CANCER, CANCER)
 
-    assert OUTDATED not in found
+    assert UPDATED not in found
     assert BEYOND not in found
 
 
@@ -101,7 +106,7 @@ def test_a_concept_outside_the_scope_has_no_information_content(kg) -> None:
 
 
 def test_a_non_standard_concept_has_information_content_among_the_active_concepts(kg) -> None:
-    assert kg.information_content([SOURCE])[SOURCE] == kg.information_content([ORPHAN])[ORPHAN]
+    assert kg.information_content([SOURCE])[SOURCE] == kg.information_content([UNMAPPED])[UNMAPPED]
     assert kg.information_content([SOURCE])[SOURCE] > kg.information_content([DISEASE])[DISEASE]
 
 
@@ -125,7 +130,7 @@ def test_a_standardised_pair_scores_the_one_standard_concept_of_an_outside_conce
 
 def test_a_concept_with_several_standard_concepts_has_the_union_of_their_lineages(kg) -> None:
     def lineage(concept_id: int) -> frozenset[int]:
-        reached = kg.closure([concept_id], concept_filter=ACTIVE_CONCEPTS, closure_mode=AUTO)
+        reached = kg.reach([concept_id], HierarchyDirection.UP, ACTIVE_CONCEPTS, TABLE)
         return reached[concept_id] | {concept_id}
 
     union = lineage(LUNG_CANCER) | lineage(LUNG)
@@ -141,7 +146,7 @@ def test_a_concept_below_several_standard_concepts_is_as_specific_as_what_is_bel
 ) -> None:
     similarity = kg.pairwise_similarity(SOURCE_TWO, CANCER, standardise=True)
 
-    assert similarity.information_content_a == kg.information_content([ORPHAN])[ORPHAN]
+    assert similarity.information_content_a == kg.information_content([UNMAPPED])[UNMAPPED]
     assert similarity.information_content_a >= kg.information_content([LUNG_CANCER])[LUNG_CANCER]
     assert similarity.information_content_a >= kg.information_content([LUNG])[LUNG]
 
@@ -149,15 +154,17 @@ def test_a_concept_below_several_standard_concepts_is_as_specific_as_what_is_bel
 def test_what_is_below_all_of_several_concepts_is_counted_with_the_concept_itself(kg) -> None:
     total = kg._scope_size(ACTIVE_CONCEPTS)
 
-    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS, AUTO) == (
+    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS, TABLE) == (
         pytest.approx(math.log2(total / 2))
     )
 
 
 def test_a_standardised_concept_without_a_standard_concept_is_scored_as_itself(kg) -> None:
     with pytest.raises(ValueError, match="outside the concept_filter"):
-        kg.pairwise_similarity(ORPHAN, CANCER, concept_filter=STANDARD_CONCEPTS, standardise=True)
-    assert kg.pairwise_similarity(ORPHAN, CANCER, standardise=True).common_ancestors == frozenset()
+        kg.pairwise_similarity(UNMAPPED, CANCER, concept_filter=STANDARD_CONCEPTS, standardise=True)
+    assert (
+        kg.pairwise_similarity(UNMAPPED, CANCER, standardise=True).common_ancestors == frozenset()
+    )
 
 
 def test_a_jaccard_of_a_concept_outside_a_given_scope_is_refused_unless_it_is_standardised(

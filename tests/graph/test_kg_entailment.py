@@ -19,13 +19,13 @@ from fixtures.hierarchy_cdm import (
     DISEASE,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
     SOURCE_LUNG,
     SOURCE_TWO,
     THORAX_ORGAN,
+    UNMAPPED,
     hierarchy_cdm,
 )
 from omop_alchemy.cdm.query import ConceptFilter
@@ -144,7 +144,7 @@ def test_standardise_does_not_lend_stored_relationships(kg) -> None:
 
 
 def test_a_concept_with_no_standard_concept_has_nothing_to_lend(kg) -> None:
-    assert list(kg.entailed_relationships((ORPHAN,), None, ENTAILING, standardise=True)) == []
+    assert list(kg.entailed_relationships((UNMAPPED,), None, ENTAILING, standardise=True)) == []
 
 
 def test_streaming_every_concept_gives_what_asking_for_all_of_them_gives(kg) -> None:

@@ -20,7 +20,7 @@ class GraphCore:
     """The session factory, the relationship classification and batched lookups."""
 
     LOOKUP_BATCH_SIZE: ClassVar[int] = 5_000
-    """Most concept ids sent in one ``IN`` list."""
+    """Most concept_ids sent in one ``IN`` list."""
 
     session_factory: Callable[[], Session]
     _relationship_mapping: dict[str, RelationshipMappingElement]
@@ -32,7 +32,7 @@ class GraphCore:
 
         Every query that takes a list of ids runs once for each batch, which keeps the
         number of bind parameters of a statement under the limit of the database. The ids
-        can be concept ids or the CURIEs of an adapter.
+        can be concept_ids or the CURIEs of an adapter.
 
         Parameters
         ----------

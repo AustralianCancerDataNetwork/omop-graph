@@ -41,8 +41,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     ``Concept replaced by``, and the value family, such as ``Maps to value``, which only
     completes a ``Maps to``, are not mappings. Each pair is stored in both directions, so it
     is a mapping of both concepts.
-    The vocabulary code of a concept is a mapping with ``oio:hasDbXref``, and is looked up
-    from either the concept or its ``vocabulary_id:concept_code``.
+    The ``vocabulary_id:concept_code`` of a concept_id is a mapping with ``oio:hasDbXref``,
+    and is looked up from either the concept_id or its ``vocabulary_id:concept_code``.
 
     OMOP does not record how a mapping was made, so its justification is
     ``semapv:UnspecifiedMatching``, its date is the start of the relationship's validity
@@ -93,7 +93,7 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     def _cross_references(
         self, views: Iterable[ConceptView], source: str | None
     ) -> Iterator[Mapping]:
-        """Yield each concept's vocabulary code as an ``oio:hasDbXref`` mapping."""
+        """Yield each concept's ``vocabulary_id:concept_code`` as an ``oio:hasDbXref`` mapping."""
         for view in views:
             if source is None or view.vocabulary_id == source:
                 vocabulary = self.codec.vocabulary_curie(view.vocabulary_id)
@@ -166,9 +166,9 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         """
         Build the mapping of each stored relationship.
 
-        The duplicated codes are looked up for the edges of one batch at a time, so the cost
-        follows the edges read. When every edge is read they are found once for all
-        concepts, which is cheaper than a lookup per batch.
+        The duplicated concept_code values are looked up for the edges of one batch at a time,
+        so the cost follows the edges read. When every edge is read they are found once for
+        all concept_ids, which is cheaper than a lookup per batch.
         """
         scanned = self.kg.duplicated_concept_codes() if every_edge else None
         for batch in self.kg.batches(edges):

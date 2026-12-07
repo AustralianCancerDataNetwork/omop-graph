@@ -36,6 +36,9 @@ STANDARD_CONCEPTS = ConceptFilter(
 )
 """A scope that selects the active standard and classification concepts."""
 
+ANY_STANDARD_CONCEPTS = ConceptFilter(require_standard=True, include_classification=True)
+"""A scope that selects the standard and classification concepts, active or not."""
+
 
 def _require_scope(concept_filter: ConceptFilter) -> ConceptFilter:
     """
@@ -103,7 +106,7 @@ def limited(stmt: Select, limit: int | None) -> Select:
     Returns
     -------
     Select
-        The statement ordered by concept id and cut to ``limit`` rows, so the same rows
+        The statement ordered by concept_id and cut to ``limit`` rows, so the same rows
         are read on every run.
     """
     return stmt if limit is None else stmt.order_by(Concept.concept_id).limit(limit)
@@ -190,7 +193,7 @@ def narrowed_to_vocabularies(
     concept_filter : ConceptFilter
         The scope to narrow.
     vocabularies : Iterable[str]
-        Vocabulary ids to keep.
+        vocabulary_ids to keep.
 
     Returns
     -------

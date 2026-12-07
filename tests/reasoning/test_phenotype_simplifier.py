@@ -20,10 +20,10 @@ from fixtures.hierarchy_cdm import (
     COHORT,
     DISEASE,
     LUNG_CANCER,
-    ORPHAN,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
+    UNMAPPED,
     hierarchy_cdm,
 )
 
@@ -201,7 +201,7 @@ def test_a_parent_is_counted_by_the_seeds_below_it_and_the_others_it_would_add(
     assert parents[DISEASE].pollution == 2
     assert parents[DISEASE].purity == 0.5
     assert parents[DISEASE].completeness == 1.0
-    assert parents[COHORT].descendants == {LUNG_CANCER, SOURCE, ORPHAN}
+    assert parents[COHORT].descendants == {LUNG_CANCER, SOURCE, UNMAPPED}
     assert parents[COHORT].pollution == 1
     assert parents[COHORT].purity == pytest.approx(2 / 3)
 

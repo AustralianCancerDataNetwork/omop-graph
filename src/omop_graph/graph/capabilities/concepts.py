@@ -1,4 +1,4 @@
-"""Concept views, lookup by code and the check that concepts exist."""
+"""Concept views, lookup by concept_code and the check that concept_ids exist."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class ConceptsMixin(GraphCore):
         Parameters
         ----------
         concept_id : int
-            The OMOP Concept ID.
+            The concept_id.
 
         Returns
         -------
@@ -114,7 +114,7 @@ class ConceptsMixin(GraphCore):
         Parameters
         ----------
         concept_ids : Iterable[int]
-            OMOP Concept IDs.
+            concept_ids.
         sort : bool
             If True, the views of each batch of ``LOOKUP_BATCH_SIZE`` ids are ordered by
             match quality: standard concepts first, then active ones, then shorter names.
@@ -185,22 +185,23 @@ class ConceptsMixin(GraphCore):
 
     def concepts_by_code(self, vocabulary_id: str, concept_code: str) -> dict[int, bool]:
         """
-        Look up every concept with a vocabulary ID and concept code.
+        Look up every concept_id with a vocabulary_id and concept_code.
 
-        OMOP does not keep a code unique within its vocabulary, so there can be several.
+        The OMOP CDM does not keep concept_code unique within a vocabulary_id, so there can
+        be several.
 
         Parameters
         ----------
         vocabulary_id : str
-            The vocabulary ID (e.g., 'SNOMED', 'RxNorm').
+            The vocabulary_id (e.g., 'SNOMED', 'RxNorm').
         concept_code : str
-            The source code within that vocabulary.
+            The identifier the vocabulary itself uses.
 
         Returns
         -------
         dict[int, bool]
-            Whether each matching concept is valid, by concept id in ascending order.
-            Empty when no concept has the code.
+            Whether each matching concept_id is valid, in ascending order. Empty when no
+            concept_id has the concept_code.
         """
         with self.session_factory() as session:
             rows = session.execute(q_concepts_by_code(vocabulary_id, concept_code))

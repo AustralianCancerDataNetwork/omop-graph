@@ -9,7 +9,7 @@ It focuses on data definitions and classification logic, not graph traversal alg
 Supported Relationships (``PredicateKind``)
 --------------------------------------------
 * Hierarchy: Structural parent/child relationships (e.g., 'is a', 'subsumes').
-* Identity: Semantic equivalence (e.g., 'maps to', source code to standard concept).
+* Identity: Semantic equivalence (e.g., 'maps to', non-standard concept to standard concept).
 * Composition: Part-whole/component relationships.
 * Association: General, non-hierarchical relationships between concepts.
 * Attribute: Descriptive properties (e.g., 'has dose form').
@@ -45,18 +45,18 @@ MAPS_TO_RELATIONSHIP_ID = "Maps to"
 
 class ClosureMode(StrEnum):
     """
-    Where :meth:`KnowledgeGraph.closure` reads the concepts it reaches from.
+    Where a method that asks for the ancestors or descendants of a concept_id reads them.
 
-    ``WALK`` follows the edges an edge filter selects. ``TABLE`` reads ``concept_ancestor``,
-    which is valid only for ``IS_A_FILTER`` (ancestors) and ``SUBSUMES_FILTER`` (descendants)
-    and holds no concept that is not standard or classification. ``AUTO`` reads the table
-    for those two filters from a standard or classification concept, and walks otherwise. The table and a walk with the same filter
-    can differ slightly in some scopes.
+    ``WALK`` follows edges. The methods that ask for ancestors or descendants follow ``Is a``
+    going up and ``Subsumes`` going down, and ``roots``, ``leaves`` and ``singletons`` follow
+    the ``EdgeFilter`` given. ``TABLE`` reads the ``concept_ancestor`` table, the OHDSI
+    ancestry. It holds more than ``Is a``, such as the drug product structure and the ATC
+    classes, and it has no rows for a concept_id that is not standard or classification.
+    The two can return different concept_ids for the same concept_id.
     """
 
     WALK = "walk"
     TABLE = "table"
-    AUTO = "auto"
 
 
 @dataclass(frozen=True)
@@ -75,8 +75,7 @@ class EdgeFilter:
         selects all. The knowledge graph rejects a subkind that no relationship is
         classified under, listing the valid ones.
     active_only : bool
-        If True, only edges that are not deprecated (``invalid_reason`` is unset). A
-        closure then also follows an edge only between two active concepts.
+        If True, only edges that are not deprecated (``invalid_reason`` is unset).
     on : date, optional
         Only edges whose validity period covers this date. Independent of
         ``active_only``: set ``active_only=False`` to include edges deprecated since.
@@ -132,11 +131,11 @@ class EdgeView:
     Parameters
     ----------
     subject_id : int
-        The OMOP Concept ID of the source.
+        The concept_id of the source.
     predicate_id : str
         The relationship ID (e.g., 'is a', 'mapped from').
     object_id : int
-        The OMOP Concept ID of the target.
+        The concept_id of the target.
     valid_start_date : date, optional
         The date the relationship became valid.
     valid_end_date : date, optional

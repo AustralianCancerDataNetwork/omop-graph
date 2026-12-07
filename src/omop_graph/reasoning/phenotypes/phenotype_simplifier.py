@@ -2,8 +2,10 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from omop_alchemy.cdm.query import ConceptFilter
+
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, left_out
 
 logger = logging.getLogger(__name__)
@@ -25,17 +27,18 @@ def find_common_parents(
     kg: KnowledgeGraph,
     min_coverage: int = 2,
     max_up_depth: int | None = None,  # optional safety valve
+    concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
 ) -> dict[int, ParentStatistics]:
     """
     Find the parents that cover several seeds and how well each one fits them.
 
     Notes
     -----
-    - This function is defined on standard concepts and takes no scope.
+    - This function is defined on standard concepts.
     - A parent is a concept above a seed in ``concept_ancestor``, which holds standard
     and classification concepts only
-        - A parent in a source vocabulary, such as an ICD10CM code, is never returned.
-        - A parent that is not active is never returned.
+        - A parent in a source vocabulary, such as a concept of ICD10CM, is never returned.
+        - A parent that concept_filter does not select is never returned.
     - A seed that is not standard has no ancestors there
         - We convert the non-standard seed to the standard concepts it maps to
         - A non-standard seed that maps to none has no parents.
@@ -57,11 +60,14 @@ def find_common_parents(
     max_up_depth : int, optional
         How many levels above the seeds to look, by the fewest levels of separation.
         Unlimited when not given.
+    concept_filter : ConceptFilter, optional
+        Report only the parents and count only the descendants it selects. The active concepts
+        by default, and None selects every concept.
 
     Returns
     -------
     dict[int, ParentStatistics]
-        The statistics of each parent, by its concept id.
+        The statistics of each parent, by its concept_id.
 
     Raises
     ------
@@ -79,7 +85,7 @@ def find_common_parents(
     if max_up_depth == 0:
         return {}
     ancestry = kg.ohdsi_ancestry(
-        standard_seeds, concept_filter=ACTIVE_CONCEPTS, max_levels=max_up_depth
+        standard_seeds, concept_filter=concept_filter, max_levels=max_up_depth
     )
     candidates: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
     chosen = seed_set | standard_seeds
@@ -103,12 +109,16 @@ def find_common_parents(
         stats.coverage = len(stats.descendants)
     final = {parent: stats for parent, stats in merged.items() if stats.coverage >= min_coverage}
 
-    below_parents = kg.closure(final, SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO)
-    covered_by_seeds = chosen | set().union(
-        *kg.closure(chosen, SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO).values()
-    )
+    below_parents = kg.ohdsi_ancestry(final, HierarchyDirection.DOWN, concept_filter)
+    covered_by_seeds = chosen | {
+        descendant
+        for found in kg.ohdsi_ancestry(
+            standard_seeds, HierarchyDirection.DOWN, concept_filter
+        ).values()
+        for descendant in found
+    }
     for parent, stats in final.items():
-        all_desc = below_parents[parent]
+        all_desc = set(below_parents[parent])
         stats.pollution = len(all_desc - covered_by_seeds)
         stats.descendants |= all_desc
         denom = stats.coverage + stats.pollution

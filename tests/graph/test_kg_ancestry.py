@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fixtures.cdm_builders import ancestor, concept, is_a_classification, sqlite_cdm
 from fixtures.mock_cdm import CONCEPT_META_ID, PARENT_CANCER_ID
 
 from omop_graph.graph.kg import KnowledgeGraph
@@ -37,3 +38,34 @@ def test_get_potential_ancestors_batch_empty_parent_ids_returns_empty_dict(
     matches = mock_cdm_kg.get_potential_ancestors_batch(child_ids=(196653,), parent_ids=())
 
     assert matches == {}
+
+
+def test_level_0_between_different_concepts_counts_as_ancestry_and_a_concept_is_never_its_own() -> (
+    None
+):
+    clinical_drug, branded_drug, ingredient = 740, 741, 742
+    rows = [
+        *(concept(concept_id) for concept_id in (clinical_drug, branded_drug, ingredient)),
+        *(
+            ancestor(concept_id, concept_id, 0)
+            for concept_id in (clinical_drug, branded_drug, ingredient)
+        ),
+        ancestor(clinical_drug, branded_drug, 0),
+        ancestor(ingredient, clinical_drug, 1),
+        ancestor(ingredient, branded_drug, 1),
+        *is_a_classification(),
+    ]
+    with sqlite_cdm(rows) as sessions:
+        kg = KnowledgeGraph(sessions)
+
+        match = kg.get_potential_ancestor(branded_drug, clinical_drug)
+        assert match is not None
+        assert match.min_levels_of_separation == 0
+        assert kg.get_potential_ancestor(clinical_drug, clinical_drug) is None
+        assert kg.get_potential_ancestors_batch((branded_drug,), (clinical_drug, ingredient))[
+            branded_drug
+        ].keys() == {clinical_drug, ingredient}
+        assert kg.get_num_ancestors((branded_drug, clinical_drug, ingredient)) == {
+            branded_drug: 2,
+            clinical_drug: 1,
+        }

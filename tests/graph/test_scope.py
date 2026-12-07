@@ -10,6 +10,7 @@ from fixtures.hierarchy_cdm import CANCER, DISEASE, LUNG_CANCER, SMOKING_RELATED
 from omop_alchemy.cdm.model.vocabulary import Concept
 from omop_alchemy.cdm.query import ConceptFilter
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.matches import LabelMatchKind
 from omop_graph.graph.model.scope import (
@@ -60,12 +61,14 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     "pairwise_similarity": lambda kg, scope: kg.pairwise_similarity(
         LUNG_CANCER, CANCER, concept_filter=scope
     ),
+    "reach": lambda kg, scope: kg.reach([LUNG_CANCER], HierarchyDirection.UP, scope),
     "relationship_counts": lambda kg, scope: kg.relationship_counts(scope),
     "roots": lambda kg, scope: kg.roots(scope),
     "scope_statistics": lambda kg, scope: kg.scope_statistics(scope),
     "search": lambda kg, scope: kg.search("cancer", concept_filter=scope),
     "singletons": lambda kg, scope: kg.singletons(scope),
     "synonym_counts": lambda kg, scope: kg.synonym_counts(scope),
+    "within": lambda kg, scope: kg.within([LUNG_CANCER], scope),
 }
 """A call of every graph method that takes a scope, which the scope is passed to."""
 

@@ -45,6 +45,10 @@ class EdgeList:
             for concept_id in concept_ids
         )
 
+    def within(self, concept_ids, concept_filter):
+        """Every concept_id is active, so the scope selects the ones that exist."""
+        return set(concept_ids) & set(self.concepts)
+
     @property
     def graph(self) -> KnowledgeGraph:
         """This list as the graph a search takes, which only needs the calls it answers."""

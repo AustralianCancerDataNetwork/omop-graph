@@ -13,7 +13,7 @@ We want to have concept sets that are as compact as possible, while still coveri
 
 Algorithmically:
 
-* Start with a seed set `S` of concept IDs
+* Start with a seed set `S` of concept_ids
 (e.g. ICD-O-3 morphologies, regex hits, NLP outputs)
 * We must find a parent set P such that:
     Every s ∈ S is a descendant of at least one p ∈ P

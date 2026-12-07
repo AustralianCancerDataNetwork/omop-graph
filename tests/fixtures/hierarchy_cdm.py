@@ -37,7 +37,7 @@ from omop_graph.graph.model.language import OMOPLanguage
     LOOP_A,
     LOOP_B,
 ) = range(200, 210)
-OUTDATED, OUTER_ROOT, SOURCE, SOURCE_TWO, ORPHAN, SOURCE_LUNG, HIDDEN, BEYOND = range(210, 218)
+UPDATED, OUTER_ROOT, SOURCE, SOURCE_TWO, UNMAPPED, SOURCE_LUNG, HIDDEN, BEYOND = range(210, 218)
 IN_SCOPE = 11
 
 
@@ -54,13 +54,13 @@ def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Ses
     """
     rows = [
         *(concept(concept_id) for concept_id in range(DISEASE, LOOP_B + 1)),
-        concept(OUTDATED, invalid_reason="U", standard_concept=None),
+        concept(UPDATED, invalid_reason="U", standard_concept=None),
         concept(OUTER_ROOT),
         concept(HIDDEN, standard_concept=None),
         concept(BEYOND, standard_concept=None),
         *(
             concept(concept_id, standard_concept=None)
-            for concept_id in (SOURCE, SOURCE_TWO, ORPHAN, SOURCE_LUNG)
+            for concept_id in (SOURCE, SOURCE_TWO, UNMAPPED, SOURCE_LUNG)
         ),
         relationship("Is a", "Subsumes"),
         relationship("Subsumes", "Is a"),
@@ -98,10 +98,10 @@ def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Ses
         *edge_pair(LUNG_CANCER, "Is a", "Subsumes", CANCER),
         *edge_pair(LUNG_CANCER, "Is a", "Subsumes", SMOKING_RELATED),
         *edge_pair(LUNG_CANCER, "Is a", "Subsumes", RETIRED_PARENT, invalid_reason="D"),
-        *edge_pair(CANCER, "Is a", "Subsumes", OUTDATED),
+        *edge_pair(CANCER, "Is a", "Subsumes", UPDATED),
         *edge_pair(CANCER, "Is a", "Subsumes", HIDDEN),
         *edge_pair(HIDDEN, "Is a", "Subsumes", OUTER_ROOT),
-        *edge_pair(OUTDATED, "Is a", "Subsumes", BEYOND),
+        *edge_pair(UPDATED, "Is a", "Subsumes", BEYOND),
         *edge_pair(LUNG, "Is a", "Subsumes", THORAX_ORGAN),
         *edge_pair(LUNG_CANCER, "Has finding site", "Finding site of", LUNG),
         *edge_pair(LOOP_A, "Is a", "Subsumes", LOOP_B),
@@ -126,9 +126,9 @@ def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Ses
             ancestor(SMOKING_RELATED, LUNG_CANCER),
             ancestor(THORAX_ORGAN, LUNG),
             ancestor(OUTER_ROOT, CANCER, 2),
-            ancestor(OUTDATED, CANCER, 2),
-            ancestor(OUTDATED, LUNG_CANCER, 3),
-            ancestor(COHORT, ORPHAN),
+            ancestor(UPDATED, CANCER, 2),
+            ancestor(UPDATED, LUNG_CANCER, 3),
+            ancestor(COHORT, UNMAPPED),
         ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

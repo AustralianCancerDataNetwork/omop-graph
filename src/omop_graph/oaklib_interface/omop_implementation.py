@@ -104,7 +104,7 @@ class OMOPAlchemyImplementation(
         when walking the hierarchy and entailing relationships. Defaults to False.
     closure_mode : ClosureMode, optional
         Where the ancestors and descendants of a standard concept are read from, see
-        :class:`ClosureMode`. Defaults to ``AUTO``.
+        :class:`ClosureMode`. Defaults to ``TABLE``.
     """
 
     # oaklib's class_resolver keys plugins by class name; this adds the "omop:" scheme.
@@ -119,7 +119,7 @@ class OMOPAlchemyImplementation(
         kg_emb_config: KnowledgeGraphEmbeddingConfiguration | None = None,
         concept_filter: ConceptFilter = STANDARD_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
         **kwargs,
     ):
         if resource is None:
