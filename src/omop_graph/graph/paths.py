@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.model.edges import DEFAULT_EDGE_FILTER, EdgeFilter
-from omop_graph.graph.model.scope import ALL_CONCEPTS, _require_scope
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, _require_scope
 from omop_graph.graph.traverse import GraphTrace, TerminationReason, TraceStep
 
 if TYPE_CHECKING:
@@ -342,7 +342,7 @@ def find_shortest_paths(
     target: int,
     *,
     edge_filter: EdgeFilter = DEFAULT_PATH_FILTER,
-    through: ConceptFilter = ALL_CONCEPTS,
+    through: ConceptFilter = ACTIVE_CONCEPTS,
     max_depth: int = 6,
     max_paths: int = 20,
     traced: bool = False,
@@ -370,8 +370,9 @@ def find_shortest_paths(
         attribute relationships (Has asso morph, Has finding site, etc.).
     through : ConceptFilter
         The concept_ids a path may pass through between source and target. They are not
-        tested, and neither is a concept_id that ends a path. The default selects every
-        concept_id, so a path passes through deprecated concept_ids too. It must not set
+        tested, and neither is a concept_id that ends a path. The default selects the active
+        concept_ids, as :meth:`KnowledgeGraph.closure` does, so a path never passes through
+        a deprecated concept_id. ``ALL_CONCEPTS`` selects every concept_id. It must not set
         ``limit``.
     max_depth : int
         Maximum number of steps of a path. The two ends share this budget: an end stops

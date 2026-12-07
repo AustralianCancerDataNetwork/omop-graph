@@ -24,7 +24,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 from omop_graph.graph import paths as paths_module
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import IS_A_FILTER, EdgeFilter
-from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
 from omop_graph.graph.paths import GraphPath, find_shortest_paths
 from omop_graph.graph.traverse import TerminationReason
 
@@ -370,8 +370,14 @@ def test_the_first_standard_concept_of_a_path_is_the_first_one_met() -> None:
     assert GraphPath(()).get_first_standard_concept_id() is None
 
 
-def test_a_path_passes_through_every_concept_by_default(search) -> None:
-    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER)) == [(CANCER, UPDATED, BEYOND)]
+def test_a_path_does_not_pass_through_a_deprecated_concept_by_default(search) -> None:
+    assert search(CANCER, BEYOND, edge_filter=IS_A_FILTER) == []
+
+
+def test_a_path_passes_through_every_concept_when_through_selects_every_concept(search) -> None:
+    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER, through=ALL_CONCEPTS)) == [
+        (CANCER, UPDATED, BEYOND)
+    ]
 
 
 def test_a_path_does_not_pass_through_a_concept_that_through_does_not_select(search) -> None:
