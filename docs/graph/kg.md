@@ -20,7 +20,7 @@ While the OMOP CDM is stored in a Relational Database Management System (RDBMS),
 * **Cached state:** A graph assumes that the vocabulary tables do not change while it lives. It reads the [relationship classification](edges.md) when it is created, and keeps the predicates, vocabularies, valid domains, descendant counts, scope sizes and group statistics after their first use. Create a new graph after loading a vocabulary release.
 * **Semantic Predicates:** Resolves standard OMOP relationship IDs into rich `Predicate` objects that understand hierarchy and directionality, and selects edges with an `EdgeFilter`. See [here for more information](edges.md)
 * **Flexible Search:** Supports exact matches, fuzzy `ILIKE` searches, and full-text search (bag-of-words) across concept names and synonyms. See [documentation for more information](../reasoning/resolvers.md)
-* **Graph Traversal:** Methods to retrieve `edges`, `relationships`, `parents`, `children`, `roots`, `leaves` and `singletons`, the `Is a` `closure` and `entailed_relationships` described below, and `ohdsi_ancestry`.
+* **Graph Traversal:** Methods to retrieve `edges`, `relationships`, `parents`, `children`, `ancestors`, `descendants`, `roots`, `leaves` and `singletons`, the `Is a` `closure` and `entailed_relationships` described below, and `ohdsi_ancestry`.
 * **Large inputs and results:** Methods that take concept ids split them into batches of `KnowledgeGraph.LOOKUP_BATCH_SIZE`, so any number of ids works. `entities`, `roots`, `leaves`, `singletons` and `relationships` without subjects or objects read through a server-side cursor and return generators, so they never hold the whole table in memory.
 * **Standardisation and Mappings:** `standardise` finds the standard concepts a concept stands for, and `mappings` lists the mappings of concepts with their vocabularies and their cardinality, counted from the valid relationships of the same id.
 * **Structural similarity and statistics:** Common ancestors, information content, pairwise similarity and counts, see [Capabilities](#capabilities).
@@ -35,7 +35,7 @@ The `KnowledgeGraph` takes a factory of sessions on the OMOP CDM. `cdm_session_f
 ```python
 from omop_graph.db.session import cdm_session_factory
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.nodes import LabelMatchKind
+from omop_graph.graph.model.matches import LabelMatchKind
 
 kg = KnowledgeGraph(cdm_session_factory())  # the configured cdm_db
 
@@ -70,7 +70,7 @@ Every `concept_filter` a method takes is a scope, a membership rule that decides
 * A scope that sets `concept_ids` restricts what is reported to those ids. The ids are sent to the database as one list and are never batched, so a scope with more than about 65,000 ids fails on PostgreSQL. Use a vocabulary or a domain, or pass the ids to the method that takes ids.
 * A scope only filters what is reported. A walk still passes through the active concepts it excludes, such as a valid non-standard concept between two standard ones. A walk never passes through a concept that is not active, see [Two Kinds of Ancestry](#two-kinds-of-ancestry). A scope also applies to the concepts you name, and a relationship asserted to a concept is reported whatever the scope. In `entailed_relationships`, a requested object the scope excludes gets only the relationships asserted to it, and a warning lists it.
 * The methods that describe the stored graph, `closure`, `ohdsi_ancestry`, `relationships` and `entailed_relationships`, default to no scope. The methods that enumerate or compare concepts, such as `entities`, `roots`, `all_entailed_relationships` and the similarity methods, default to `ACTIVE_CONCEPTS`, the active concepts of every vocabulary, so two codes of one vocabulary compare through their own hierarchy. The counts, statistics and lookups default to `ALL_CONCEPTS`. The [OAK adapter](../oaklib/interface.md) lists the active standard and classification concepts, `STANDARD_CONCEPTS`, since those are the classes of the ontology it presents. Pass `STANDARD_CONCEPTS` to any method to report as the OHDSI tables do.
-* `omop_graph.graph.scope` has the constants and the helpers that derive one scope from another, which keep the restrictions the scope already has.
+* `omop_graph.graph.model.scope` has the constants and the helpers that derive one scope from another, which keep the restrictions the scope already has.
 
 #### Unknown concepts
 
@@ -101,7 +101,7 @@ The graph has two notions of ancestry, and they differ:
 
 | | Source | Holds |
 |---|---|---|
-| `ohdsi_ancestry`, `parents`, `children`, and the ancestor checks of [grounding](../reasoning/grounding.md) | OMOP's `concept_ancestor` table | The ancestry OHDSI builds, which holds more than `Is a`. Only standard and classification ancestors and standard descendants. |
+| `ohdsi_ancestry`, `parents`, `children`, `ancestors`, `descendants` and the ancestor checks of [grounding](../reasoning/grounding.md) | OMOP's `concept_ancestor` table | The ancestry OHDSI builds, which holds more than `Is a`. Only standard and classification ancestors and standard descendants. |
 | `closure`, `entailed_relationships` and the [OAK adapter](../oaklib/interface.md) | The active `Is a` edges | Strict `Is a` ancestors and descendants between active concepts, including concepts that are not standard. The hierarchy is assumed acyclic, as it is in the OMOP vocabularies, and `closure` ends on a cycle without repeating a concept. |
 
 OHDSI builds `concept_ancestor` from every relationship that the `relationship` table flags as defining ancestry. It follows only valid relationships between active concepts, and passes through a concept that is valid but not standard. It then adds the ATC classes of drugs with steps of its own. So besides `Is a` the table holds the drug product structure (`Has marketed form`, `Constitutes`), therapeutic links (`May be treated by`), SPL labels and panels. The `closure` walk follows the same rule for active concepts and the `Is a` edges only, so a concept that is reachable only through a deprecated one is not reached.
@@ -111,14 +111,14 @@ On a full Athena release, below Clinical finding, Disease and Disorder of body s
 Use `closure` for the strict `Is a` meaning, which is what the OAK adapter and the similarity methods use. Use `ohdsi_ancestry` for the OHDSI meaning, and for the levels of separation, `min_levels_of_separation` and `max_levels_of_separation`, which `closure` does not return. For example Metformin has no `Is a` ancestors but six ancestors in `concept_ancestor`, ATC classes such as "Biguanides". `closure` walks one query for a whole batch of concepts, and takes an `EdgeFilter` to follow other relationships:
 
 ```python
-from omop_graph.extensions.omop_alchemy import HierarchyDirection
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 
 kg.closure([concept_id])[concept_id]  # strict Is a ancestors
 kg.closure([concept_id], HierarchyDirection.DOWN)[concept_id]  # strict Is a descendants
 kg.ohdsi_ancestry([concept_id])[concept_id]  # OHDSI ancestors with their levels
 ```
 
-A concept that is not active has no ancestry in either, as in OHDSI. Standardise it to read what its replacement has, with `standardise=True` on `closure`. A non-standard concept, such as an ICD10CM code, has `Is a` ancestors in its own vocabulary, but none in `concept_ancestor` or in the standard hierarchy. `kg.standardise([concept_id])` maps it to the standard concepts at the end of its identity edges such as `Maps to`, which can be several. `kg.standard_concept` returns the one standard concept, and raises when there are several. A classification concept with a `Maps to` stands for its target in the same way, as an ATC class stands for its ingredient. Only a standard concept is a valid target. `standardise=True` compares the standard concepts that codes map to, not the codes themselves, so a parent and its child that map to the same standard concept, such as ICD10CM E11 and E11.9, score 1.0.
+`ancestors` and `descendants` take `isa_only=True` to read the strict `Is a` hierarchy through `closure` instead. A concept that is not active has no ancestry in either, as in OHDSI. Standardise it to read what its replacement has, with `standardise=True` on `closure`. A non-standard concept, such as an ICD10CM code, has `Is a` ancestors in its own vocabulary, but none in `concept_ancestor` or in the standard hierarchy. `kg.standardise([concept_id])` maps it to the standard concepts at the end of its identity edges such as `Maps to`, which can be several. `kg.standard_concept` returns the one standard concept, and raises when there are several. A classification concept with a `Maps to` stands for its target in the same way, as an ATC class stands for its ingredient. Only a standard concept is a valid target. `standardise=True` compares the standard concepts that codes map to, not the codes themselves, so a parent and its child that map to the same standard concept, such as ICD10CM E11 and E11.9, score 1.0.
 
 ---
 

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from oaklib.interfaces.subsetter_interface import SubsetterInterface
 from oaklib.types import CURIE, PRED_CURIE
 
-from omop_graph.graph.edges import EdgeFilter
+from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.unsupported import unsupported
 

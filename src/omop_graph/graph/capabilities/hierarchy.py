@@ -1,4 +1,4 @@
-"""The ``Is a`` hierarchy: parents, children, closure and ancestry."""
+"""The ``Is a`` hierarchy: parents, children, ancestors, descendants, closure and ancestry."""
 
 from __future__ import annotations
 
@@ -9,19 +9,22 @@ from dataclasses import replace
 from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy import Row
 
-from ...extensions.omop_alchemy import (
+from ...extensions.relationship_classification import (
     HierarchyDirection,
 )
-from ..edges import (
+from ..model.edges import (
     IDENTITY_FILTER,
     IS_A_FILTER,
     MAPS_TO_RELATIONSHIP_ID,
     EdgeFilter,
 )
-from ..nodes import (
+from ..model.nodes import (
     AncestorMatch,
     AncestryLevels,
 )
+
+# Local Application Imports
+from ..model.scope import ACTIVE_CONCEPTS, restricted_to_ids
 from ..queries import (
     q_children,
     q_closure,
@@ -32,15 +35,12 @@ from ..queries import (
     q_ohdsi_ancestry,
     q_parents,
 )
-
-# Local Application Imports
-from ..scope import ACTIVE_CONCEPTS, restricted_to_ids
 from .concepts import ConceptsMixin
 from .edges import EdgesMixin
 
 
 class HierarchyMixin(EdgesMixin, ConceptsMixin):
-    """The ``Is a`` hierarchy: parents, children, closure and ancestry."""
+    """The ``Is a`` hierarchy: parents, children, ancestors, descendants, closure and ancestry."""
 
     def specificity(self, concept_id: int) -> float:
         """
@@ -148,6 +148,62 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         with self.session_factory() as session:
             children = tuple(session.execute(q_children(concept_id)).scalars())
         return children
+
+    def ancestors(self, concept_id: int, isa_only: bool = False) -> tuple[int, ...]:
+        """
+        Retrieve the ancestor concept ids of a concept, at every level.
+
+        Parameters
+        ----------
+        concept_id : int
+            The concept.
+        isa_only : bool
+            If True, the ancestors are those of the strict ``Is a`` hierarchy, see
+            :meth:`closure`. Otherwise they are its ancestors in the ``concept_ancestor``
+            table, read by :meth:`ohdsi_ancestry`, which also holds classification and cohort
+            ancestry.
+
+        Returns
+        -------
+        tuple[int, ...]
+            The ancestor concept ids in order, without the concept itself.
+
+        Raises
+        ------
+        UnknownConceptError
+            If the concept does not exist.
+        """
+        if isa_only:
+            return tuple(sorted(self.closure([concept_id])[concept_id]))
+        return tuple(sorted(self.ohdsi_ancestry([concept_id], HierarchyDirection.UP)[concept_id]))
+
+    def descendants(self, concept_id: int, isa_only: bool = False) -> tuple[int, ...]:
+        """
+        Retrieve the descendant concept ids of a concept, at every level.
+
+        Parameters
+        ----------
+        concept_id : int
+            The concept.
+        isa_only : bool
+            If True, the descendants are those of the strict ``Is a`` hierarchy, see
+            :meth:`closure`. Otherwise they are its descendants in the ``concept_ancestor``
+            table, read by :meth:`ohdsi_ancestry`, which also holds classification and cohort
+            ancestry.
+
+        Returns
+        -------
+        tuple[int, ...]
+            The descendant concept ids in order, without the concept itself.
+
+        Raises
+        ------
+        UnknownConceptError
+            If the concept does not exist.
+        """
+        if isa_only:
+            return tuple(sorted(self.closure([concept_id], HierarchyDirection.DOWN)[concept_id]))
+        return tuple(sorted(self.ohdsi_ancestry([concept_id], HierarchyDirection.DOWN)[concept_id]))
 
     def closure(
         self,
