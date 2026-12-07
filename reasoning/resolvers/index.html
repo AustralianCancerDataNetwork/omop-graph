@@ -16,7 +16,7 @@
         <link rel="prev" href="../grounding/">
       
       
-        <link rel="next" href="../../reference/ref_edges/">
+        <link rel="next" href="../../reference/ref_capabilities/">
       
       
         
@@ -574,6 +574,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../../graph/paths/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Paths and Traversal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/rendering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rendering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../oaklib/interface/" class="md-nav__link">
         
   
@@ -790,6 +874,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capabilities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_edges/" class="md-nav__link">
         
   
@@ -798,6 +910,34 @@
     
   
     Edges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/ref_extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extensions
   
 
     
@@ -874,6 +1014,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_nodes/" class="md-nav__link">
         
   
@@ -902,6 +1070,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_oaklib/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Oaklib Adapter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_paths/" class="md-nav__link">
         
   
@@ -910,6 +1106,34 @@
     
   
     Paths
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/ref_render/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Render
   
 
     
@@ -1089,27 +1313,24 @@ Let us consider the example of finding <code>"Hodgkin lymphoma"</code> as the co
 <p class="admonition-title">Tip</p>
 <p>Traversing each of the resolvers one by one can be an exhaustive search. The <code>ResolverPipeline</code> therefore offers a <code>stop_after_resolver</code> option. If set, retrieval from the DB stops after that resolver has concluded. <code>ALL_RESOLVERS</code>, the default sequence, is ordered exactly as listed above (i.e. <strong><code>ExactLabelResolver</code></strong> &gt;&gt; <strong><code>ExactSynonymResolver</code></strong> &gt;&gt; <strong><code>PartialLabelResolver</code></strong> &gt;&gt; ... &gt;&gt; <strong><code>EmbeddingResolver</code></strong>).</p>
 </div>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_alchemy.cdm.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConceptFilter</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.graph.nodes</span><span class="w"> </span><span class="kn">import</span> <span class="n">LabelMatchKind</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.grounding</span><span class="w"> </span><span class="kn">import</span> <span class="n">GroundingConstraints</span>
-
-<span class="c1"># Simplified Logic View</span>
-<span class="n">constraints</span> <span class="o">=</span> <span class="n">GroundingConstraints</span><span class="p">(</span>
-    <span class="n">parent_ids</span><span class="o">=</span><span class="n">parsed_parent_ids</span><span class="p">,</span>
-    <span class="n">search_constraint</span><span class="o">=</span><span class="n">ConceptFilter</span><span class="p">(</span>
-        <span class="n">domains</span><span class="o">=</span><span class="n">parsed_domains</span><span class="p">,</span>
-        <span class="n">vocabularies</span><span class="o">=</span><span class="n">parsed_vocabs</span><span class="p">,</span>
-        <span class="n">require_standard</span><span class="o">=</span><span class="kc">True</span>  <span class="c1"># We prioritize Standard Concepts</span>
-    <span class="p">),</span>
-    <span class="n">max_depth</span><span class="o">=</span><span class="mi">6</span>  <span class="c1"># How deep to traverse the hierarchy</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.resolvers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ExactLabelResolver</span><span class="p">,</span>
+    <span class="n">ExactSynonymResolver</span><span class="p">,</span>
+    <span class="n">ResolverPipeline</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="c1"># The resolver pipeline stops once it finds a high-confidence match</span>
-<span class="n">resolver_pipeline</span> <span class="o">=</span> <span class="n">ResolverPipeline</span><span class="o">.</span><span class="n">with_all_resolvers</span><span class="p">()</span>
-<span class="c1"># Optionally you can also set the stopping on a specific resolver. The order of the resolvers matters</span>
-<span class="c1"># resolver_pipeline = ResolverPipeline(&lt;your_tuple_of_resolvers&gt;, ExactLabelResolver)</span>
+<span class="c1"># Every resolver, in the order above</span>
+<span class="n">pipeline</span> <span class="o">=</span> <span class="n">ResolverPipeline</span><span class="o">.</span><span class="n">with_all_resolvers</span><span class="p">()</span>
+
+<span class="c1"># Or some resolvers, stopping after one has run. The order of the resolvers matters</span>
+<span class="n">pipeline</span> <span class="o">=</span> <span class="n">ResolverPipeline</span><span class="p">(</span>
+    <span class="p">(</span><span class="n">ExactLabelResolver</span><span class="p">(),</span> <span class="n">ExactSynonymResolver</span><span class="p">()),</span>
+    <span class="n">stop_after_resolver</span><span class="o">=</span><span class="n">ExactLabelResolver</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">candidates</span> <span class="o">=</span> <span class="n">pipeline</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">kg</span><span class="p">,</span> <span class="s2">&quot;Hodgkin lymphoma&quot;</span><span class="p">,</span> <span class="n">concept_filter</span><span class="o">=</span><span class="n">concept_filter</span><span class="p">)</span>
 </code></pre></div>
+<p>The pipeline is used by <a href="../grounding/"><code>ground_term</code></a>, together with the <code>GroundingConstraints</code> described there. The <code>concept_filter</code> argument of <code>resolve</code> is a <code>ConceptFilter</code>, which restricts the candidates by domain, vocabulary and standard or active status. It must not set <code>limit</code>. The most candidates each resolver returns is the <code>limit</code> argument of <code>resolve</code>, and for the embedding resolver it is the number of nearest concepts.</p>
 
 
 

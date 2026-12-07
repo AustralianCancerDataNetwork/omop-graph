@@ -574,6 +574,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../../graph/paths/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Paths and Traversal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/rendering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rendering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../oaklib/interface/" class="md-nav__link">
         
   
@@ -819,10 +903,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-broadness-generality-bonus" class="md-nav__link">
+  <a href="#3-broadness-bonus" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Broadness: Generality Bonus
+        3. Broadness Bonus
       
     </span>
   </a>
@@ -955,6 +1039,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capabilities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_edges/" class="md-nav__link">
         
   
@@ -963,6 +1075,34 @@
     
   
     Edges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/ref_extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extensions
   
 
     
@@ -1039,6 +1179,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_nodes/" class="md-nav__link">
         
   
@@ -1067,6 +1235,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../reference/ref_oaklib/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Oaklib Adapter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../reference/ref_paths/" class="md-nav__link">
         
   
@@ -1075,6 +1271,34 @@
     
   
     Paths
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/ref_render/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Render
   
 
     
@@ -1274,10 +1498,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-broadness-generality-bonus" class="md-nav__link">
+  <a href="#3-broadness-bonus" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Broadness: Generality Bonus
+        3. Broadness Bonus
       
     </span>
   </a>
@@ -1374,8 +1598,8 @@
 
 
 <h1 id="semantic-grounding">Semantic Grounding</h1>
-<p>Grounding is the process of mapping a raw string to a <strong>Standard OMOP Concept ID</strong>, i.e. a standardised Ontology.
-This extraction of standardised concepts from free-text and results in efficient information extraction.
+<p>Grounding is the process of mapping a raw string to a <strong>standard concept</strong>, one of the standardised vocabulary.
+Extracting standardised concepts from free text makes the information searchable and comparable across sources.
 Traditional string matching fails on clinical free-text due to synonyms and ambiguity. By integrating <strong>Database Constraints</strong> and <strong>Hierarchical Reasoning</strong>, <code>omop-graph</code> ensures that an extraction of "Heart Attack" is correctly mapped to <code>OMOP:312327</code> (Acute myocardial infarction) and validated as a <code>Condition</code>.</p>
 <div class="admonition info">
 <p class="admonition-title">Info</p>
@@ -1395,21 +1619,24 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <li>
 <p><strong>Configuration</strong>: Determine graph restrictions using <a href="#grounding-constraints"><code>GroundingConstraints</code></a></p>
 <ul>
-<li><code>parent_ids</code>: OMOP Concept IDs that act as required ancestors — any valid result must be a descendant of at least one of these.</li>
-<li><code>search_constraint</code>: A <a href="#conceptfilter"><code>ConceptFilter</code></a> that filters the initial resolver query by domain, vocabulary, active status, and/or standard status.</li>
-<li><code>max_depth</code> / <code>predicate_kinds</code>: Control how far and along which relationship kinds the anchor walk is allowed to travel.</li>
+<li><code>parent_ids</code>: concept_ids that act as required ancestors — any valid result must be a descendant of at least one of these.</li>
+<li><code>concept_filter</code>: A <a href="#conceptfilter"><code>ConceptFilter</code></a> that filters the initial resolver query by domain, vocabulary, active status, and/or standard status.</li>
+<li><code>max_depth</code> / <code>predicate_kinds</code>: Control how far the ancestry check and the anchor walk may go, and along which relationship kinds.</li>
 </ul>
 </li>
 <li>
 <p><strong>Resolve</strong>: Use the <a href="../resolvers/"><code>ResolverPipeline</code></a> to find any concepts (Standard or Non-Standard) matching the text.</p>
 </li>
-<li><strong>Anchor</strong>: For each candidate, find the nearest <strong>Standard Concept</strong>. This is required for Step 3 as all standard concepts are in <code>concept_ancestor</code>.<ul>
+<li><strong>Anchor</strong>: For each candidate, find the nearest <strong>Standard Concept</strong>. This is required for Step 4, as <code>concept_ancestor</code> only holds standard and classification concepts.<ul>
 <li>If the candidate is already Standard, the hop count is 0.</li>
 <li>If Non-Standard, follow <code>IDENTITY</code> relationship to the next standard concept.</li>
+<li>With <code>parent_ids</code>, a standard concept that descends from none of them is followed on through its identity edges, so a deprecated standard concept reaches its replacement. <code>find_standard_paths</code> takes a <code>through</code> filter for the concepts the search continues from. It selects every standard and classification concept by default, valid or not, and a candidate is always walked from.</li>
+<li>All candidates are searched together, one wave of edges at a time. Each wave reads its relationships, concepts and ancestors in single queries, so the queries made depend on the number of waves and not on the number of candidates.</li>
 </ul>
 </li>
 <li><strong>Verify</strong>: Check the <code>concept_ancestor</code> table to see if the Standard Anchor is a descendant of the required <code>parent_ids</code>. <ul>
 <li>Requires <a href="#grounding-constraints"><code>GroundingConstraints</code></a> for accurate grounding/verification</li>
+<li><code>concept_ancestor</code> holds more than <code>Is a</code> ancestry, see <a href="../../graph/kg/#two-kinds-of-ancestry">Two Kinds of Ancestry</a>. A level of 0 between two different concepts counts, so a branded drug is below its clinical drug.</li>
 </ul>
 </li>
 <li><strong>Scoring</strong>: Apply the scoring algorithm to the resulting valid Standard Concepts<ul>
@@ -1417,8 +1644,9 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 </ul>
 </li>
 </ol>
+<p>Each check answers a different question. Lexical plausibility, whether the text resembles the concept, is decided by the resolvers and <code>LabelMatchKind</code>. Semantic admissibility, whether the concept is allowed at all, is decided by <code>GroundingConstraints</code>. Structural plausibility, whether the path to the standard concept is credible, is read from its <code>separation</code> (see <a href="#scoring">Scoring</a>). A <code>PathProfile</code> does not take part in grounding. It explains a path found with <code>find_shortest_paths</code>, see <a href="../../graph/paths/#explaining-a-path">Paths</a>.</p>
 <h2 id="grounding-constraints">Grounding Constraints</h2>
-<p><code>GroundingConstraints</code> is composed of two layers:</p>
+<p><code>GroundingConstraints</code> has four fields. <code>parent_ids</code> and <code>concept_filter</code> have no default, and either can be <code>None</code>:</p>
 <table>
 <thead>
 <tr>
@@ -1431,21 +1659,21 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <tbody>
 <tr>
 <td><code>parent_ids</code></td>
-<td><code>tuple[int, ...]</code></td>
-<td><code>None</code></td>
-<td>Only accept candidates that are descendants of these OMOP concept IDs (hierarchy validation via <code>concept_ancestor</code>).</td>
+<td><code>tuple[int, ...] \| None</code></td>
+<td>required</td>
+<td>Only accept candidates that are descendants of these concept_ids (hierarchy validation via <code>concept_ancestor</code>). With <code>None</code> grounding runs unconstrained: candidates are standardised through identity edges but not checked against a hierarchy, which gives coverage but less disambiguation.</td>
 </tr>
 <tr>
-<td><code>search_constraint</code></td>
-<td><code>ConceptFilter</code></td>
-<td><code>None</code></td>
-<td>Filters applied to the initial resolver query (concept IDs, domain, vocabulary, standard/active flags, and limit).</td>
+<td><code>concept_filter</code></td>
+<td><code>ConceptFilter \| None</code></td>
+<td>required</td>
+<td>Filters applied to the initial resolver query (concept_ids, domain, vocabulary and standard/active flags). It is a scope, so it must not set <code>limit</code>.</td>
 </tr>
 <tr>
 <td><code>max_depth</code></td>
 <td><code>int</code></td>
 <td><code>6</code></td>
-<td>Maximum hop distance allowed between a candidate and its standard anchor.</td>
+<td>With <code>parent_ids</code>, the largest <code>concept_ancestor</code> distance between a standard concept and a parent, and the identity hops to the standard concept are not capped. Without <code>parent_ids</code>, the largest number of identity hops from the candidate to a standard concept.</td>
 </tr>
 <tr>
 <td><code>predicate_kinds</code></td>
@@ -1471,7 +1699,7 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <td><code>concept_ids</code></td>
 <td><code>tuple[int, ...]</code></td>
 <td><code>None</code></td>
-<td>Restrict to a specific set of concept IDs.</td>
+<td>Restrict to a specific set of concept_ids.</td>
 </tr>
 <tr>
 <td><code>domains</code></td>
@@ -1483,13 +1711,19 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <td><code>vocabularies</code></td>
 <td><code>tuple[str, ...]</code></td>
 <td><code>None</code></td>
-<td>Restrict by Vocabulary ID (e.g. <code>"SNOMED"</code>, <code>"RxNorm"</code>).</td>
+<td>Restrict by vocabulary_id (e.g. <code>"SNOMED"</code>, <code>"RxNorm"</code>).</td>
 </tr>
 <tr>
 <td><code>require_standard</code></td>
 <td><code>bool</code></td>
 <td><code>False</code></td>
-<td>When <code>True</code>, only concepts with <code>standard_concept</code> in <code>('S', 'C')</code> are returned.</td>
+<td>When <code>True</code>, only standard concepts (<code>'S'</code>) are returned.</td>
+</tr>
+<tr>
+<td><code>include_classification</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+<td>With <code>require_standard</code>, also admits classification concepts (<code>'C'</code>).</td>
 </tr>
 <tr>
 <td><code>require_active</code></td>
@@ -1497,22 +1731,18 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <td><code>False</code></td>
 <td>When <code>True</code>, only concepts with an unset <code>invalid_reason</code> are returned.</td>
 </tr>
-<tr>
-<td><code>limit</code></td>
-<td><code>int</code></td>
-<td><code>None</code></td>
-<td>Cap the number of candidates returned from the resolver query.</td>
-</tr>
 </tbody>
 </table>
 <h3 id="example">Example</h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.grounding</span><span class="w"> </span><span class="kn">import</span> <span class="n">ground_term</span><span class="p">,</span> <span class="n">GroundingConstraints</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">omop_alchemy.cdm.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConceptFilter</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.extensions.omop_alchemy</span><span class="w"> </span><span class="kn">import</span> <span class="n">PredicateKind</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_alchemy.cdm.query</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConceptFilter</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.extensions.relationship_classification</span><span class="w"> </span><span class="kn">import</span> <span class="n">PredicateKind</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.grounding</span><span class="w"> </span><span class="kn">import</span> <span class="n">GroundingConstraints</span><span class="p">,</span> <span class="n">ground_term</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.resolvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">ResolverPipeline</span>
 
 <span class="n">constraints</span> <span class="o">=</span> <span class="n">GroundingConstraints</span><span class="p">(</span>
-    <span class="n">parent_ids</span><span class="o">=</span><span class="p">(</span><span class="mi">441484</span><span class="p">,),</span>   <span class="c1"># &#39;Clinical Finding&#39; — only accept descendants of this ancestor</span>
-    <span class="n">search_constraint</span><span class="o">=</span><span class="n">ConceptFilter</span><span class="p">(</span>
+    <span class="n">parent_ids</span><span class="o">=</span><span class="p">(</span><span class="mi">441840</span><span class="p">,),</span>  <span class="c1"># &#39;Clinical finding&#39;: only accept descendants of this ancestor</span>
+    <span class="n">concept_filter</span><span class="o">=</span><span class="n">ConceptFilter</span><span class="p">(</span>
         <span class="n">domains</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;Condition&quot;</span><span class="p">,),</span>
         <span class="n">vocabularies</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;SNOMED&quot;</span><span class="p">,),</span>
         <span class="n">require_standard</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
@@ -1522,16 +1752,17 @@ Traditional string matching fails on clinical free-text due to synonyms and ambi
 <span class="p">)</span>
 
 <span class="n">results</span> <span class="o">=</span> <span class="n">ground_term</span><span class="p">(</span>
-    <span class="n">resolver_pipeline</span><span class="o">=</span><span class="n">pipeline</span><span class="p">,</span>
+    <span class="n">resolver_pipeline</span><span class="o">=</span><span class="n">ResolverPipeline</span><span class="o">.</span><span class="n">with_all_resolvers</span><span class="p">(),</span>
     <span class="n">kg</span><span class="o">=</span><span class="n">kg</span><span class="p">,</span>
     <span class="n">query</span><span class="o">=</span><span class="s2">&quot;chest pain&quot;</span><span class="p">,</span>
-    <span class="n">query_embedding</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>   <span class="c1"># pass a precomputed vector, or None to skip embedding-based scoring</span>
+    <span class="n">query_embedding</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>  <span class="c1"># pass a precomputed vector, or None to skip embedding-based scoring</span>
     <span class="n">constraints</span><span class="o">=</span><span class="n">constraints</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 <p><code>ground_term</code> also accepts an optional <code>context: str | None</code> folded into the on-demand query-embedding text (used only when <code>query_embedding</code> is omitted and the KG has a write-capable embedding config); see <a href="../../reference/ref_grounding/"><code>ground_term</code>'s own docstring</a> for details.</p>
+<p><code>max_candidates</code> caps the ranked results of all resolvers together. To cap each resolver on its own, call the resolvers one by one with <code>limit</code>, see <a href="../resolvers/">Resolvers</a>.</p>
 <h2 id="scoring">Scoring</h2>
-<p>It usually happens that multiple viable candidates are extracted for each search term, especially if multiple resolvers are used. To rank these exctracted concepts, we devised a scoring algorithm, which is detailed in the following:</p>
+<p>It usually happens that multiple viable candidates are extracted for each search term, especially if multiple resolvers are used. To rank these extracted concepts, we devised a scoring algorithm, which is detailed in the following:</p>
 <h3 id="the-scoring-formula">The Scoring Formula</h3>
 <p>The total score for a concept is calculated as:</p>
 <div class="arithmatex">\[
@@ -1554,15 +1785,15 @@ TotalScore = Relevance - ParsimonyPenalty + BroadnessBonus
 <li><strong>Formula</strong>: <span class="arithmatex">\(\alpha \times separation\)</span></li>
 <li>We apply a penalty for every "hop" in the graph required to reach a standard concept.</li>
 </ul>
-<h4 id="3-broadness-generality-bonus">3. Broadness: Generality Bonus</h4>
+<h4 id="3-broadness-bonus">3. Broadness Bonus</h4>
 <p>In clinical coding, we often prefer a specific match, but when choosing between two equally relevant concepts, the "Broadness" bonus rewards concepts that have a well-defined place in the hierarchy.</p>
 <ul>
 <li><strong>Formula</strong>: <span class="arithmatex">\(\beta \times \ln(1 + AncestorCount)\)</span></li>
-<li>Concepts with more ancestors are higher up in the hierarchy. This bonus helps "tie-break" by favoring well-established standard concepts.</li>
+<li><code>AncestorCount</code> is the number of ancestors of the concept in <code>concept_ancestor</code>. A concept with many ancestors sits deep in a well-populated hierarchy, so the bonus helps "tie-break" by favoring well-established standard concepts, and the log scale keeps very high counts from dominating.</li>
 </ul>
 <h3 id="implementation">Implementation</h3>
 <p>Scoring is performed in a batch operation to minimize database overhead:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.graph.scoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">score_standard_concepts</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">omop_graph.reasoning.scoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">score_standard_concepts</span>
 
 <span class="n">scored</span> <span class="o">=</span> <span class="n">score_standard_concepts</span><span class="p">(</span>
     <span class="n">text</span><span class="o">=</span><span class="s2">&quot;Hodgkin lymphoma&quot;</span><span class="p">,</span>

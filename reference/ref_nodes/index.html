@@ -13,10 +13,10 @@
         <link rel="canonical" href="https://AustralianCancerDataNetwork.github.io/omop-graph/reference/ref_nodes/">
       
       
-        <link rel="prev" href="../ref_kg/">
+        <link rel="prev" href="../ref_model/">
       
       
-        <link rel="next" href="../ref_paths/">
+        <link rel="next" href="../ref_oaklib/">
       
       
         
@@ -82,7 +82,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#omop_graph.graph.nodes" class="md-skip">
+        <a href="#omop_graph.graph.model.nodes" class="md-skip">
           Skip to content
         </a>
       
@@ -574,6 +574,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../../graph/paths/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Paths and Traversal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/rendering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rendering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../graph/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../oaklib/interface/" class="md-nav__link">
         
   
@@ -780,6 +864,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../ref_capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capabilities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../ref_edges/" class="md-nav__link">
         
   
@@ -788,6 +900,34 @@
     
   
     Edges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ref_extensions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extensions
   
 
     
@@ -844,6 +984,34 @@
     
   
     KnowledgeGraph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ref_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model
   
 
     
@@ -920,7 +1088,7 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes" class="md-nav__link">
     <span class="md-ellipsis">
       
         nodes
@@ -932,7 +1100,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.AncestorMatch" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.AncestorMatch" class="md-nav__link">
     <span class="md-ellipsis">
       
         AncestorMatch
@@ -943,7 +1111,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.AncestryLevels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AncestryLevels
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.ConceptView" class="md-nav__link">
     <span class="md-ellipsis">
       
         ConceptView
@@ -955,7 +1134,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView.is_active" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.is_active" class="md-nav__link">
     <span class="md-ellipsis">
       
         is_active
@@ -966,7 +1145,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView.from_row" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.standardness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        standardness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.from_row" class="md-nav__link">
     <span class="md-ellipsis">
       
         from_row
@@ -982,44 +1172,22 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatch" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingCardinality" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LabelMatch
+        MappingCardinality
       
     </span>
   </a>
   
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        LabelMatchGroupView
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="LabelMatchGroupView">
+    <nav class="md-nav" aria-label="MappingCardinality">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView.__iter__" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingCardinality.of" class="md-nav__link">
     <span class="md-ellipsis">
       
-        __iter__
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView.from_matches" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        from_matches
+        of
       
     </span>
   </a>
@@ -1032,10 +1200,60 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchKind" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingView" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LabelMatchKind
+        MappingView
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MappingView">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.MappingView.codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        codes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.Standardness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standardness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.SynonymView" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SynonymView
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.VocabularyView" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VocabularyView
       
     </span>
   </a>
@@ -1063,6 +1281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../ref_oaklib/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Oaklib Adapter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../ref_paths/" class="md-nav__link">
         
   
@@ -1071,6 +1317,34 @@
     
   
     Paths
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ref_render/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Render
   
 
     
@@ -1172,7 +1446,7 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes" class="md-nav__link">
     <span class="md-ellipsis">
       
         nodes
@@ -1184,7 +1458,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.AncestorMatch" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.AncestorMatch" class="md-nav__link">
     <span class="md-ellipsis">
       
         AncestorMatch
@@ -1195,7 +1469,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.AncestryLevels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AncestryLevels
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.ConceptView" class="md-nav__link">
     <span class="md-ellipsis">
       
         ConceptView
@@ -1207,7 +1492,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView.is_active" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.is_active" class="md-nav__link">
     <span class="md-ellipsis">
       
         is_active
@@ -1218,7 +1503,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.ConceptView.from_row" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.standardness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        standardness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.ConceptView.from_row" class="md-nav__link">
     <span class="md-ellipsis">
       
         from_row
@@ -1234,44 +1530,22 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatch" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingCardinality" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LabelMatch
+        MappingCardinality
       
     </span>
   </a>
   
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        LabelMatchGroupView
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="LabelMatchGroupView">
+    <nav class="md-nav" aria-label="MappingCardinality">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView.__iter__" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingCardinality.of" class="md-nav__link">
     <span class="md-ellipsis">
       
-        __iter__
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchGroupView.from_matches" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        from_matches
+        of
       
     </span>
   </a>
@@ -1284,10 +1558,60 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#omop_graph.graph.nodes.LabelMatchKind" class="md-nav__link">
+  <a href="#omop_graph.graph.model.nodes.MappingView" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LabelMatchKind
+        MappingView
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MappingView">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.MappingView.codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        codes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.Standardness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standardness
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.SynonymView" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SynonymView
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#omop_graph.graph.model.nodes.VocabularyView" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VocabularyView
       
     </span>
   </a>
@@ -1342,7 +1666,7 @@
     
     
       <li class="md-path__item">
-        <a href="../ref_edges/" class="md-path__link">
+        <a href="../ref_capabilities/" class="md-path__link">
           
   <span class="md-ellipsis">
     API Reference
@@ -1373,8 +1697,8 @@
 
 
 
-<h2 id="omop_graph.graph.nodes" class="doc doc-heading">
-            <code>omop_graph.graph.nodes</code>
+<h2 id="omop_graph.graph.model.nodes" class="doc doc-heading">
+            <code>omop_graph.graph.model.nodes</code>
 
 
 </h2>
@@ -1412,7 +1736,7 @@ in the OMOP graph, such as Concepts and search matches.</p>
 
 
 
-<h3 id="omop_graph.graph.nodes.AncestorMatch" class="doc doc-heading">
+<h3 id="omop_graph.graph.model.nodes.AncestorMatch" class="doc doc-heading">
             <code>AncestorMatch</code>
 
 
@@ -1450,7 +1774,7 @@ in the OMOP graph, such as Concepts and search matches.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The concept ID of the ancestor.</p>
+                <p>The concept_id of the ancestor.</p>
               </div>
             </td>
             <td>
@@ -1466,7 +1790,7 @@ in the OMOP graph, such as Concepts and search matches.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The concept ID of the descendant.</p>
+                <p>The concept_id of the descendant.</p>
               </div>
             </td>
             <td>
@@ -1525,7 +1849,102 @@ in the OMOP graph, such as Concepts and search matches.</p>
 
 
 
-<h3 id="omop_graph.graph.nodes.ConceptView" class="doc doc-heading">
+<h3 id="omop_graph.graph.model.nodes.AncestryLevels" class="doc doc-heading">
+            <code>AncestryLevels</code>
+
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="typing.NamedTuple">NamedTuple</span></code></p>
+
+
+
+        <p>The levels of separation between two concepts in the <code>concept_ancestor</code> table.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>min_levels</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The fewest levels of separation, counting only the hierarchical relationships.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_levels</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The most levels of separation, counting only the hierarchical relationships.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="omop_graph.graph.model.nodes.ConceptView" class="doc doc-heading">
             <code>ConceptView</code>
 
 
@@ -1597,7 +2016,7 @@ read-only access and visualization.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The source code in the original vocabulary.</p>
+                <p>The identifier the vocabulary itself uses.</p>
               </div>
             </td>
             <td>
@@ -1679,7 +2098,7 @@ target.</p>
             <td>
               <div class="doc-md-description">
                 <p>True only for a Classification Concept (raw flag <code>'C'</code>). Valid for
-hierarchy navigation but <em>not</em> as a mapping target. Kept distinct from
+hierarchy navigation but not as a mapping target. Kept distinct from
 <code>standard_concept</code> so consumers can tell a classification node from a
 concept carrying no standardness flag at all.</p>
               </div>
@@ -1761,7 +2180,7 @@ concept carrying no standardness flag at all.</p>
 
 
 
-<h4 id="omop_graph.graph.nodes.ConceptView.is_active" class="doc doc-heading">
+<h4 id="omop_graph.graph.model.nodes.ConceptView.is_active" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">is_active</span></code>
 
   <span class="doc doc-labels">
@@ -1775,8 +2194,30 @@ concept carrying no standardness flag at all.</p>
 
         <p>Whether the concept is active under OMOP Alchemy's flag semantics.</p>
 <p>Delegates to <code>normalised_flag</code> so a blank or whitespace-only
-<code>invalid_reason</code> — which some real-world loads carry instead of NULL —
+<code>invalid_reason</code>, which some real-world loads carry instead of NULL,
 is treated as unset, exactly as the SQL-side predicate does.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="omop_graph.graph.model.nodes.ConceptView.standardness" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">standardness</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The standardness flag of the concept, from <code>standard_concept</code> and <code>classification_concept</code>.</p>
 
     </div>
 
@@ -1788,7 +2229,7 @@ is treated as unset, exactly as the SQL-side predicate does.</p>
 <div class="doc doc-object doc-function">
 
 
-<h4 id="omop_graph.graph.nodes.ConceptView.from_row" class="doc doc-heading">
+<h4 id="omop_graph.graph.model.nodes.ConceptView.from_row" class="doc doc-heading">
             <code class="highlight language-python"><span class="n">from_row</span><span class="p">(</span><span class="n">row</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
@@ -1853,7 +2294,7 @@ booleans.</p>
 
   
       dataclass
-   (omop_graph.graph.nodes.ConceptView)" href="#omop_graph.graph.nodes.ConceptView">ConceptView</a></code>
+   (omop_graph.graph.model.nodes.ConceptView)" href="#omop_graph.graph.model.nodes.ConceptView">ConceptView</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -1881,239 +2322,24 @@ booleans.</p>
 
 
 
-<h3 id="omop_graph.graph.nodes.LabelMatch" class="doc doc-heading">
-            <code>LabelMatch</code>
+<h3 id="omop_graph.graph.model.nodes.MappingCardinality" class="doc doc-heading">
+            <code>MappingCardinality</code>
 
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
-  </span>
 
 </h3>
 
 
     <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="enum.StrEnum">StrEnum</span></code></p>
 
 
 
-        <p>A single result from a text search/grounding operation.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>input_query</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The original text that was searched.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>matched_concept_label</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The text in the database that matched (concept name or synonym).</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>matched_concept_id</code>
-            </td>
-            <td>
-                  <code><span title="int">int</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The OMOP Concept ID of the matched concept.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>match_kind</code>
-            </td>
-            <td>
-                  <code><a class="autorefs autorefs-internal" title="LabelMatchKind (omop_graph.graph.nodes.LabelMatchKind)" href="#omop_graph.graph.nodes.LabelMatchKind">LabelMatchKind</a></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>How the match was found (Exact, FTS, Partial, Embedding).</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>is_standard</code>
-            </td>
-            <td>
-                  <code><span title="bool">bool</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Whether the matched concept is Standard.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>is_active</code>
-            </td>
-            <td>
-                  <code><span title="bool">bool</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Whether the matched concept is currently valid.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                <code>synonym</code>
-            </td>
-            <td>
-                  <code><span title="bool">bool</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>True if the match came from the <code>concept_synonym</code> table rather than
-the primary <code>concept_name</code> field.  This is informational only and does
-not affect priority ordering. See <code>LabelMatchKind</code> for ranking.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-
-
-
-
-
-
-
-
-
-<div class="doc doc-children">
-
-
-
-
-
-
-
-
-
-
-
-
-  </div>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-class">
-
-
-
-<h3 id="omop_graph.graph.nodes.LabelMatchGroupView" class="doc doc-heading">
-            <code>LabelMatchGroupView</code>
-
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
-  </span>
-
-</h3>
-
-
-    <div class="doc doc-contents ">
-
-
-
-        <p>A grouped collection of LabelMatch results.</p>
-<p>Aggregates matches by Concept ID to present a unified view of
-why a specific concept was selected (e.g., matched via name AND synonym).</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>groups</code>
-            </td>
-            <td>
-                  <code><span title="dict">dict</span>[<span title="int">int</span>, <span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="LabelMatch
-
-
-  
-      dataclass
-   (omop_graph.graph.nodes.LabelMatch)" href="#omop_graph.graph.nodes.LabelMatch">LabelMatch</a>, ...]]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A dictionary mapping Concept ID to a tuple of sorted LabelMatches.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
+        <p>How many subjects and objects a mapping connects, with the values of the SSSOM
+<code>mapping_cardinality</code>.</p>
+<p>The first number is the subjects of the object, the second the objects of the subject.
+Most subjects mapped to one object is <code>n:1</code>, and one subject mapped to most objects
+<code>1:n</code>.</p>
 
 
 
@@ -2139,26 +2365,8 @@ why a specific concept was selected (e.g., matched via name AND synonym).</p>
 <div class="doc doc-object doc-function">
 
 
-<h4 id="omop_graph.graph.nodes.LabelMatchGroupView.__iter__" class="doc doc-heading">
-            <code class="highlight language-python"><span class="fm">__iter__</span><span class="p">()</span></code>
-
-</h4>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Iterate over all matches flattened.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h4 id="omop_graph.graph.nodes.LabelMatchGroupView.from_matches" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">from_matches</span><span class="p">(</span><span class="n">matches</span><span class="p">)</span></code>
+<h4 id="omop_graph.graph.model.nodes.MappingCardinality.of" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">of</span><span class="p">(</span><span class="n">subjects_of_object</span><span class="p">,</span> <span class="n">objects_of_subject</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -2169,77 +2377,7 @@ why a specific concept was selected (e.g., matched via name AND synonym).</p>
 
     <div class="doc doc-contents ">
 
-        <p>Construct a group view from a flat iterable of matches.</p>
-<p>Matches are grouped by Concept ID.</p>
-
-
-<details class="note" open>
-  <summary>Notes</summary>
-  <p>This could also be performed in SQL during the query phase.</p>
-</details>
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>matches</code>
-            </td>
-            <td>
-                  <code><span title="typing.Iterable">Iterable</span>[<a class="autorefs autorefs-internal" title="LabelMatch
-
-
-  
-      dataclass
-   (omop_graph.graph.nodes.LabelMatch)" href="#omop_graph.graph.nodes.LabelMatch">LabelMatch</a>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The raw search results.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><a class="autorefs autorefs-internal" title="LabelMatchGroupView
-
-
-  
-      dataclass
-   (omop_graph.graph.nodes.LabelMatchGroupView)" href="#omop_graph.graph.nodes.LabelMatchGroupView">LabelMatchGroupView</a></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The grouped view.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
+        <p>The cardinality of a mapping whose ends are shared with that many others.</p>
 
 
     </div>
@@ -2258,8 +2396,272 @@ why a specific concept was selected (e.g., matched via name AND synonym).</p>
 
 
 
-<h3 id="omop_graph.graph.nodes.LabelMatchKind" class="doc doc-heading">
-            <code>LabelMatchKind</code>
+<h3 id="omop_graph.graph.model.nodes.MappingView" class="doc doc-heading">
+            <code>MappingView</code>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>A concept relationship together with the vocabulary_id, concept_code and concept_name of its two concepts.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>subject_id</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept the relationship starts from.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>predicate_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The relationship id.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>object_id</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept the relationship points to.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>valid_start_date</code>
+            </td>
+            <td>
+                  <code><span title="datetime.date">date</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>When the relationship became valid.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>subject_source</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The vocabulary of the subject concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>object_source</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The vocabulary of the object concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>subject_code</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept_code of the subject concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>object_code</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept_code of the object concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>subject_name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The name of the subject concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>object_name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The name of the object concept.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cardinality</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="MappingCardinality (omop_graph.graph.model.nodes.MappingCardinality)" href="#omop_graph.graph.model.nodes.MappingCardinality">MappingCardinality</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Counted from the valid relationships of the same id in the connected database, so
+on a subset of the CDM it is relative to the rows that subset holds.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="omop_graph.graph.model.nodes.MappingView.codes" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">codes</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h4>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The <code>(vocabulary_id, concept_code)</code> of the subject and of the object.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="omop_graph.graph.model.nodes.Standardness" class="doc doc-heading">
+            <code>Standardness</code>
 
 
 </h3>
@@ -2271,21 +2673,269 @@ why a specific concept was selected (e.g., matched via name AND synonym).</p>
 
 
 
-        <p>Classification of how a label matched a concept.
-Value order defines priority (lower is better):</p>
+        <p>The standardness flag of a concept, with its value in the <code>standard_concept</code> column.</p>
+<p>A standard concept is a valid target of a mapping. A classification concept is a
+waypoint in the hierarchy and is not a valid mapping target. Any other concept carries
+no flag.</p>
 
 
-<details class="note" open>
-  <summary>Notes</summary>
-  <p>Supported match kinds include:
-- EXACT: Direct case-insensitive match on concept_name.
-- FTS: Full-text search match (fuzzy).
-- PARTIAL: Partial match (fuzzy) substrings with ILIKE.
-- EMBEDDING: Match based on vector similarity.</p>
-<p>It does not use synonym vs. concept_name as a ranking signal,
-as these are treated as identical quality.
-The <code>LabelMatch.synonym</code> field carries that distinction for callers that need it.</p>
-</details>
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="omop_graph.graph.model.nodes.SynonymView" class="doc doc-heading">
+            <code>SynonymView</code>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>A row of the <code>concept_synonym</code> table.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>concept_id</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept the synonym belongs to.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The synonym text.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>language_concept_id</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept for the language of the synonym.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="omop_graph.graph.model.nodes.VocabularyView" class="doc doc-heading">
+            <code>VocabularyView</code>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>A row of the <code>vocabulary</code> table.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>vocabulary_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The vocabulary identifier (e.g., 'SNOMED').</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vocabulary_name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The full name of the vocabulary.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vocabulary_reference</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Where the vocabulary comes from.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vocabulary_version</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The loaded version of the vocabulary.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>vocabulary_concept_id</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The concept that stands for the vocabulary.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
 
 
 
