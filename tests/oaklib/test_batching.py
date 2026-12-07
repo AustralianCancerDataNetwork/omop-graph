@@ -18,6 +18,7 @@ from fixtures.cdm_builders import (
     synonym,
 )
 from omop_alchemy.cdm.model.vocabulary.vocabulary import Vocabulary
+from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy import event
 
 from omop_graph.extensions.relationship_classification import (
@@ -130,10 +131,13 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "closure_up": lambda a: a.kg.closure(IDS[:-1]),
     "closure_down": lambda a: a.kg.closure(IDS[:-1], SUBSUMES_FILTER),
     "closure_standardised": lambda a: a.kg.closure(IDS[:-1], standardise=True),
-    "closure_table_up": lambda a: a.kg.closure(IDS[:-1], closure_mode=ClosureMode.AUTO),
-    "closure_table_down": lambda a: a.kg.closure(
-        IDS[:-1], SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO
+    "reach_table_up": lambda a: a.kg.reach(
+        IDS[:-1], HierarchyDirection.UP, None, ClosureMode.TABLE
     ),
+    "reach_table_down": lambda a: a.kg.reach(
+        IDS[:-1], HierarchyDirection.DOWN, None, ClosureMode.TABLE
+    ),
+    "reach_walk_up": lambda a: a.kg.reach(IDS[:-1], HierarchyDirection.UP, None, ClosureMode.WALK),
     "ohdsi_ancestry_up": lambda a: a.kg.ohdsi_ancestry(IDS[:-1]),
     "ohdsi_ancestry_down": lambda a: a.kg.ohdsi_ancestry(IDS[:-1], HierarchyDirection.DOWN),
     "standardise": lambda a: a.kg.standardise(IDS),
@@ -155,6 +159,7 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "gap_filled": lambda a: a.kg.gap_filled_relationships(IDS[:-1]),
     "edges_between": lambda a: _edge_triples(a.kg.edges_between(IDS, IDS)),
     "search_identifiers": lambda a: list(a.kg.search("no such name", identifiers=IDS)),
+    "within": lambda a: a.kg.within(IDS, ConceptFilter(require_active=True)),
 }
 
 ID_CALLS = {
@@ -166,8 +171,9 @@ ID_CALLS = {
     "edges_in",
     "closure_up",
     "closure_down",
-    "closure_table_up",
-    "closure_table_down",
+    "reach_table_up",
+    "reach_table_down",
+    "reach_walk_up",
     "ohdsi_ancestry_up",
     "ohdsi_ancestry_down",
     "standardise",
@@ -184,6 +190,7 @@ ID_CALLS = {
     "entailed_by_object",
     "gap_filled",
     "edges_between",
+    "within",
 }
 """The calls that take ids, and whose statements bind fewer of them in a batch."""
 
@@ -200,6 +207,7 @@ SWEPT_METHODS = {
     "mappings",
     "missing_concepts",
     "ohdsi_ancestry",
+    "reach",
     "relationships",
     "replacements",
     "search",
@@ -208,6 +216,7 @@ SWEPT_METHODS = {
     "standardise",
     "synonyms",
     "translations",
+    "within",
 }
 UNSWEPT_METHODS = {
     "concept_embeddings",

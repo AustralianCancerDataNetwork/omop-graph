@@ -34,7 +34,7 @@ from omop_graph.extensions.relationship_classification import (
     PredicateKind,
 )
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
@@ -333,6 +333,7 @@ def test_roots_can_require_edges_within_a_domain(adapter) -> None:
     within_domain = adapter.kg.roots(
         adapter.concept_filter,
         edge_filter=EdgeFilter(predicate_ids=frozenset({"Is a"}), within_domain=True),
+        closure_mode=ClosureMode.WALK,
     )
 
     assert set(within_domain) == {100, 105}

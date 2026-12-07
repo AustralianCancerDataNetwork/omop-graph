@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 from fixtures.hierarchy_cdm import (
+    BEYOND,
     CANCER,
     COHORT,
     DISEASE,
@@ -194,8 +195,8 @@ def test_a_scope_filters_the_parents_read_from_the_table(hierarchy_kg) -> None:
     assert hierarchy_kg.parents(LUNG_CANCER, ConceptFilter(concept_ids=(DISEASE,))) == (DISEASE,)
 
 
-def test_a_deprecated_concept_has_no_is_a_parents(hierarchy_kg) -> None:
-    assert hierarchy_kg.parents(OUTDATED, closure_mode=WALK) == ()
+def test_a_deprecated_concept_has_the_parents_of_its_active_is_a_edges(hierarchy_kg) -> None:
+    assert hierarchy_kg.parents(OUTDATED, closure_mode=WALK) == (BEYOND,)
 
 
 def test_the_is_a_parents_are_the_targets_of_active_is_a_edges(hierarchy_kg) -> None:

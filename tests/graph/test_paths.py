@@ -7,20 +7,24 @@ import pytest
 from fixtures.edge_list import EdgeList
 from fixtures.helpers import graph_path
 from fixtures.hierarchy_cdm import (
+    BEYOND,
     CANCER,
     DISEASE,
     HIDDEN,
     LUNG,
     LUNG_CANCER,
     ORPHAN,
+    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     hierarchy_cdm,
 )
+from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph import paths as paths_module
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import IS_A_FILTER, EdgeFilter
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS
 from omop_graph.graph.paths import GraphPath, find_shortest_paths
 from omop_graph.graph.traverse import TerminationReason
 
@@ -364,3 +368,32 @@ def test_the_first_standard_concept_of_a_path_is_the_first_one_met() -> None:
     assert graph_path((1, True, "Is a", 2, True)).get_first_standard_concept_id() == 1
     assert graph_path((1, False, "Is a", 2, False)).get_first_standard_concept_id() is None
     assert GraphPath(()).get_first_standard_concept_id() is None
+
+
+def test_a_path_passes_through_every_concept_by_default(search) -> None:
+    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER)) == [(CANCER, OUTDATED, BEYOND)]
+
+
+def test_a_path_does_not_pass_through_a_concept_that_through_does_not_select(search) -> None:
+    assert search(CANCER, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS) == []
+    assert search(LUNG_CANCER, OUTER_ROOT, edge_filter=IS_A_FILTER, through=STANDARD_CONCEPTS) == []
+
+
+def test_a_path_can_end_on_a_concept_that_through_does_not_select(search) -> None:
+    assert _routes(
+        search(LUNG_CANCER, HIDDEN, edge_filter=IS_A_FILTER, through=STANDARD_CONCEPTS)
+    ) == [(LUNG_CANCER, CANCER, HIDDEN)]
+    assert _routes(search(CANCER, OUTDATED, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (CANCER, OUTDATED)
+    ]
+
+
+def test_a_path_can_start_on_a_concept_that_through_does_not_select(search) -> None:
+    assert _routes(search(OUTDATED, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (OUTDATED, BEYOND)
+    ]
+
+
+def test_a_through_that_sets_a_limit_is_refused(search) -> None:
+    with pytest.raises(ValueError, match="limit"):
+        search(CANCER, BEYOND, through=ConceptFilter(limit=1))

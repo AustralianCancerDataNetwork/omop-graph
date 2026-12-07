@@ -77,6 +77,8 @@ class GroundingConstraints:
     ``min_levels_of_separation`` is the length of the shortest chain of ancestry-defining
     relationships. ``concept_ancestor`` merges all such relationship types and does not
     record which one produced a level, so one level is not necessarily one ``Is a`` step.
+    A level of 0 between two different concept_ids counts, such as a branded drug and its
+    clinical drug, and has ``StandardConcept.separation`` 0.
     The same value is ``StandardConcept.separation``, which ranks the results.
     """
 

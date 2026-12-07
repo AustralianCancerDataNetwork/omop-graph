@@ -15,6 +15,7 @@ from fixtures.cdm_builders import (
     relationship_class,
     sqlite_cdm,
 )
+from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy import event
 
 from omop_graph.extensions.relationship_classification import (
@@ -24,6 +25,7 @@ from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
+from omop_graph.graph.model.scope import STANDARD_CONCEPTS
 from omop_graph.reasoning.resolvers import CandidateHit
 from omop_graph.reasoning.standard_paths import StandardConcept, find_standard_paths
 
@@ -203,3 +205,15 @@ def test_the_queries_made_do_not_grow_with_the_candidates(kg) -> None:
 
     for targets in (None, (TARGET_A,)):
         assert queries([SOURCE] * 1, targets) == queries([SOURCE, SOURCE_TWO] * 20, targets)
+
+
+def test_a_standard_concept_that_through_does_not_select_is_not_continued_from(kg) -> None:
+    assert search(kg, [CHAIN_HEAD], (TARGET_A,), through=STANDARD_CONCEPTS) == [set()]
+
+
+def test_the_candidate_is_walked_from_whatever_through_selects(kg) -> None:
+    assert search(kg, [REPLACED], (TARGET_A,), through=STANDARD_CONCEPTS) == [{(LEAF, 2, 1)}]
+
+
+def test_a_concept_that_is_not_standard_is_walked_through_when_through_selects_it(kg) -> None:
+    assert search(kg, [SOURCE_CHAINED], through=ConceptFilter()) == [{(LEAF, 2, 2)}]

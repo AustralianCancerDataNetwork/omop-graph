@@ -26,8 +26,9 @@ from oaklib.interfaces.obograph_interface import GraphTraversalMethod, OboGraphI
 from oaklib.types import CURIE, PRED_CURIE
 
 from omop_graph.extensions.relationship_classification import HierarchyDirection
-from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
+from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
 from omop_graph.oaklib_interface.unsupported import unsupported
@@ -39,18 +40,21 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     """
     Mixin implementing the OBO graph interface over an OMOP knowledge graph.
 
-    Walks follow the predicates given, and the strict ``Is a`` hierarchy
-    (``rdfs:subClassOf``) when none are given, since a walk over every OMOP relationship
-    reaches most of the vocabulary within a few hops. Only concepts within the adapter's
-    ``concept_filter`` are reported by ``ancestors`` and ``descendants``. The graphs
-    returned by ``ancestor_graph`` and ``descendant_graph`` keep every concept on the walk,
-    so they stay connected through concepts outside the scope.
+    With predicates, ``ancestors`` and ``descendants`` walk the edges of those predicates.
+    With no predicates they read the ancestors or descendants in ``closure_mode``, by default
+    the OHDSI ancestry in the ``concept_ancestor`` table. oaklib reads no predicates as all
+    predicates, which in OMOP reaches most of the vocabulary within a few hops. Only
+    concept_ids within the adapter's ``concept_filter`` are reported. The graphs returned
+    by ``ancestor_graph`` and ``descendant_graph`` always walk the edges, and with no
+    predicates the ``Is a`` edges. They keep every concept_id on the walk, so they stay
+    connected through concept_ids outside the scope.
 
     The scope defaults to the active standard and classification concepts. In OHDSI the
     standard concept carries the meaning and a source code is an alias that maps to it, so
     the adapter presents the concepts that carry meaning as its classes. A start outside the
-    scope, such as an ICD10CM code, usually gives nothing. Change the ``concept_filter``,
-    change the start, or use ``standardise`` to stand the code in for its standard concepts.
+    scope, such as an ICD10CM code, is not tested against it. It reports nothing when what it
+    reaches is outside the scope too. Change the ``concept_filter``, change the start, or use
+    ``standardise`` to stand the code in for its standard concepts.
 
     Notes
     -----
@@ -247,8 +251,9 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         """
         Map each start CURIE to the CURIEs reached from it, in one query per batch.
 
-        :meth:`KnowledgeGraph.closure` reads ``subject -relationship-> object`` rows from
-        left to right only. To find the concepts that have an edge into a start, which is
+        With no predicates it reads :meth:`KnowledgeGraph.reach` in the adapter's
+        ``closure_mode``. With predicates it calls :meth:`KnowledgeGraph.closure`, which
+        reads ``subject -relationship-> object`` rows from left to right only. To find the concepts that have an edge into a start, which is
         what ``descendants`` asks for, each relationship is replaced by its reverse
         relationship, so that ``closure`` still reads left to right. For
         ``rdfs:subClassOf``, which is ``Is a``, the reverse is ``Subsumes``.
@@ -265,10 +270,11 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
             If False, follow the relationships as given, so that it finds the concepts each
             start has an edge to, as ``ancestors`` does.
         scoped : bool
-            If True, report only the concepts within the adapter's scope.
+            If True, report only the concepts within the adapter's scope. If False, report
+            every active concept.
         strict : bool
-            If True, always walk the edges, which a graph needs to stay connected, instead
-            of reading ``concept_ancestor`` in the adapter's ``closure_mode``.
+            If True, always walk the edges, which a graph needs to stay connected, and with
+            no predicates the ``Is a`` edges, instead of reading the adapter's ``closure_mode``.
 
         Returns
         -------
@@ -277,13 +283,22 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         """
         starts = as_list(start_curies)
         ids = self._resolve_concepts(starts)
-        reached = self.kg.closure(
-            ids.values(),
-            self._left_to_right_filter(predicates, reverse_relationships),
-            self._population if scoped else None,
-            standardise=self.standardise,
-            closure_mode=ClosureMode.WALK if strict else self.closure_mode,
-        )
+        scope = self._population if scoped else ACTIVE_CONCEPTS
+        if predicates is None and not strict:
+            reached = self.kg.reach(
+                ids.values(),
+                HierarchyDirection.DOWN if reverse_relationships else HierarchyDirection.UP,
+                scope,
+                self.closure_mode,
+                self.standardise,
+            )
+        else:
+            reached = self.kg.closure(
+                ids.values(),
+                self._left_to_right_filter(predicates, reverse_relationships),
+                scope,
+                self.standardise,
+            )
         return {
             curie: [self.codec.concept_curie(other) for other in sorted(reached[concept_id])]
             for curie, concept_id in ids.items()
@@ -377,8 +392,8 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     ) -> Iterator[CURIE]:
         """Yield the concepts reached from the starts, with the starts when reflexive."""
         starts = as_list(start_curies)
-        predicates = self._traversal_predicates(predicates)
         if method == GraphTraversalMethod.ENTAILMENT:
+            predicates = self._traversal_predicates(predicates)
             # Validate here as it doesn't go through _reached
             self._require_direction(predicates, reverse_relationships)
             walker = super().descendants if reverse_relationships else super().ancestors

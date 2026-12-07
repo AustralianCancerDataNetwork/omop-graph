@@ -19,7 +19,10 @@ from dataclasses import dataclass, field, replace
 from operator import itemgetter
 from typing import TYPE_CHECKING, Literal
 
+from omop_alchemy.cdm.query import ConceptFilter
+
 from omop_graph.graph.model.edges import DEFAULT_EDGE_FILTER, EdgeFilter
+from omop_graph.graph.model.scope import ALL_CONCEPTS, _require_scope
 from omop_graph.graph.traverse import GraphTrace, TerminationReason, TraceStep
 
 if TYPE_CHECKING:
@@ -263,6 +266,7 @@ class _SearchEnd:
         self,
         kg: KnowledgeGraph,
         edge_filter: EdgeFilter,
+        through: ConceptFilter,
         other: _SearchEnd,
         traced: bool,
     ) -> tuple[set[int], list[TraceStep]]:
@@ -278,6 +282,10 @@ class _SearchEnd:
             The graph to read.
         edge_filter : EdgeFilter
             Which edges to follow.
+        through : ConceptFilter
+            The concepts a path may pass through. A concept that it does not select is reached,
+            and can be the end of a path, but is not expanded and is no meeting point
+            between the two ends.
         other : _SearchEnd
             The other end of the search.
         traced : bool
@@ -308,7 +316,13 @@ class _SearchEnd:
                 self.parents[far].append((near, predicate))
             if far in other.depth:
                 met.add(far)
-        self.frontier = tuple(sorted(reached))
+        passing = reached | met if through.is_empty() else kg.within(reached | met, through)
+        self.frontier = tuple(sorted(reached & passing))
+        met = {
+            concept_id
+            for concept_id in met
+            if other.depth[concept_id] == 0 or concept_id in passing
+        }
 
         steps: list[TraceStep] = []
         if traced:
@@ -328,6 +342,7 @@ def find_shortest_paths(
     target: int,
     *,
     edge_filter: EdgeFilter = DEFAULT_PATH_FILTER,
+    through: ConceptFilter = ALL_CONCEPTS,
     max_depth: int = 6,
     max_paths: int = 20,
     traced: bool = False,
@@ -353,6 +368,11 @@ def find_shortest_paths(
         Which edges to traverse. Defaults to active edges within a domain; set
         ``within_domain=False`` to allow cross-domain edges such as SNOMED
         attribute relationships (Has asso morph, Has finding site, etc.).
+    through : ConceptFilter
+        The concept_ids a path may pass through between source and target. They are not
+        tested, and neither is a concept_id that ends a path. The default selects every
+        concept_id, so a path passes through deprecated concept_ids too. It must not set
+        ``limit``.
     max_depth : int
         Maximum number of steps of a path. The two ends share this budget: an end stops
         expanding once the depths of both together would exceed it. Defaults to ``6``.
@@ -367,6 +387,7 @@ def find_shortest_paths(
     tuple[list[GraphPath], GraphTrace | None]
         A list of paths and optionally the trace object.
     """
+    _require_scope(through)
     if source == target:
         trace = (
             GraphTrace(
@@ -389,7 +410,7 @@ def find_shortest_paths(
             if len(forward.frontier) <= len(backward.frontier)
             else (backward, forward)
         )
-        meeting_nodes, steps = end.expand(kg, edge_filter, other, traced)
+        meeting_nodes, steps = end.expand(kg, edge_filter, through, other, traced)
         trace_steps += steps
         if meeting_nodes:
             break

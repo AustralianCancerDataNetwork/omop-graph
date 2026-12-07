@@ -8,7 +8,8 @@ from collections.abc import Iterable
 
 from omop_alchemy.cdm.query import ConceptFilter
 
-from ..model.edges import IS_A_FILTER, SUBSUMES_FILTER, ClosureMode, EdgeFilter
+from ...extensions.relationship_classification import HierarchyDirection
+from ..model.edges import ClosureMode
 from ..model.scope import ACTIVE_CONCEPTS
 from ..model.similarity import ConceptSimilarity
 from ..queries import q_concept_count
@@ -41,29 +42,29 @@ class StructuralSimilarityMixin(HierarchyMixin):
     def _lineage(
         self,
         concept_ids: Iterable[int],
-        edge_filter: EdgeFilter,
+        direction: HierarchyDirection,
         concept_filter: ConceptFilter | None,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> dict[int, frozenset[int]]:
         """
-        Map each concept to itself and the concepts reached from it.
+        Map each concept_id to itself and the concept_ids above (``UP``) or below (``DOWN``) it.
 
-        With standardise, a concept that maps to standard concepts is replaced by them, so
-        its lineage is the union of theirs and does not hold the concept itself.
+        With standardise, a concept_id that maps to standard concept_ids is replaced by them,
+        so its lineage is the union of theirs and does not hold the concept_id itself.
         """
         ids = tuple(dict.fromkeys(concept_ids))
         if not standardise:
-            reached = self._closure(ids, edge_filter, concept_filter, closure_mode=closure_mode)
+            reached = self.reach(ids, direction, concept_filter, closure_mode)
             return {concept_id: others | {concept_id} for concept_id, others in reached.items()}
         members = {
             concept_id: group[1:] or group for concept_id, group in self._stands_in(ids).items()
         }
-        reached = self._closure(
-            {member for group in members.values() for member in group},
-            edge_filter,
+        reached = self.reach(
+            tuple(dict.fromkeys(member for group in members.values() for member in group)),
+            direction,
             concept_filter,
-            closure_mode=closure_mode,
+            closure_mode,
         )
         return {
             concept_id: frozenset().union(*(reached[member] | {member} for member in group))
@@ -74,16 +75,16 @@ class StructuralSimilarityMixin(HierarchyMixin):
         self,
         concept_a: int,
         concept_b: int,
-        edge_filter: EdgeFilter,
+        direction: HierarchyDirection,
         concept_filter: ConceptFilter | None,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> dict[int, frozenset[int]]:
         """Map two concepts, which must exist, each to itself and the concepts reached from it."""
         self.require_concepts((concept_a, concept_b))
         return self._lineage(
             (concept_a, concept_b),
-            edge_filter,
+            direction,
             concept_filter,
             standardise,
             closure_mode,
@@ -95,7 +96,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> frozenset[int]:
         """
         Return the concepts that are, or are above, both concepts.
@@ -107,15 +108,15 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b : int
             The second concept.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. The active concepts by default, and None
-            selects every concept. The two concepts must fall into it to have ancestry, or
-            be standardised, since one outside it usually reaches nothing the scope selects.
+            Report only the concept_ids it selects. The active concept_ids by default, and None
+            selects every concept_id. The two concept_ids are not tested against it.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
         closure_mode : ClosureMode
-            Where the ancestry is read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the ancestry are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -130,7 +131,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         lineage = self._pair_lineage(
             concept_a,
             concept_b,
-            IS_A_FILTER,
+            HierarchyDirection.UP,
             concept_filter,
             standardise,
             closure_mode,
@@ -143,7 +144,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> frozenset[int]:
         """
         Return the concepts that are, or are below, both concepts.
@@ -155,15 +156,15 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b : int
             The second concept.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. The active concepts by default, and None
-            selects every concept. The two concepts must fall into it to have ancestry, or
-            be standardised, since one outside it usually reaches nothing the scope selects.
+            Report only the concept_ids it selects. The active concept_ids by default, and None
+            selects every concept_id. The two concept_ids are not tested against it.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
         closure_mode : ClosureMode
-            Where the ancestry is read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the ancestry are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -178,7 +179,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         lineage = self._pair_lineage(
             concept_a,
             concept_b,
-            SUBSUMES_FILTER,
+            HierarchyDirection.DOWN,
             concept_filter,
             standardise,
             closure_mode,
@@ -191,7 +192,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> frozenset[int]:
         """
         Return the common ancestors that have no descendant among the common ancestors.
@@ -205,15 +206,15 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b : int
             The second concept.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. The active concepts by default, and None
-            selects every concept. The two concepts must fall into it to have ancestry, or
-            be standardised, since one outside it usually reaches nothing the scope selects.
+            Report only the concept_ids it selects. The active concept_ids by default, and None
+            selects every concept_id. The two concept_ids are not tested against it.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
         closure_mode : ClosureMode
-            Where the ancestry is read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the ancestry are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -228,7 +229,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         lineage = self._pair_lineage(
             concept_a,
             concept_b,
-            IS_A_FILTER,
+            HierarchyDirection.UP,
             concept_filter,
             standardise,
             closure_mode,
@@ -244,7 +245,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         closure_mode: ClosureMode,
     ) -> frozenset[int]:
         """Drop the concepts of common that lie above another concept of it."""
-        above = self._closure(common, IS_A_FILTER, concept_filter, closure_mode=closure_mode)
+        above = self.reach(tuple(common), HierarchyDirection.UP, concept_filter, closure_mode)
         return common - frozenset().union(*above.values())
 
     def jaccard_similarity(
@@ -253,7 +254,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         concept_filter: ConceptFilter | None = ACTIVE_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> float:
         """
         Return the common ancestors over all ancestors of either concept.
@@ -265,15 +266,15 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b : int
             The second concept.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. The active concepts by default, and None
-            selects every concept. The two concepts must fall into it to have ancestry, or
-            be standardised, since one outside it usually reaches nothing the scope selects.
+            Report only the concept_ids it selects. The active concept_ids by default, and None
+            selects every concept_id. The two concept_ids are not tested against it.
         standardise : bool
             If True, a non-standard concept is replaced by the standard concepts it maps to,
             and its lineage is the union of theirs, see :meth:`standardise`.
         closure_mode : ClosureMode
-            Where the ancestry is read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the ancestry are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -290,7 +291,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         lineage = self._pair_lineage(
             concept_a,
             concept_b,
-            IS_A_FILTER,
+            HierarchyDirection.UP,
             concept_filter,
             standardise,
             closure_mode,
@@ -305,7 +306,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         self,
         concept_ids: Iterable[int],
         concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> dict[int, float]:
         """
         Return the information content of each concept, ``log2(concepts / descendants)``.
@@ -323,8 +324,9 @@ class StructuralSimilarityMixin(HierarchyMixin):
             The concepts that count, as descendants and in total. A concept must fall into it
             to be scored, or be standardised.
         closure_mode : ClosureMode
-            Where the descendants are read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the descendants are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Subsumes`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -379,9 +381,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
             if (concept_filter, closure_mode, concept_id) not in self._descendant_counts
         )
         if missing:
-            below = self._closure(
-                missing, SUBSUMES_FILTER, concept_filter, closure_mode=closure_mode
-            )
+            below = self.reach(missing, HierarchyDirection.DOWN, concept_filter, closure_mode)
             for concept_id, others in below.items():
                 self._descendant_counts[(concept_filter, closure_mode, concept_id)] = (
                     len(others) + 1
@@ -393,7 +393,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
 
     def _require_in_scope(self, concept_ids: Iterable[int], concept_filter: ConceptFilter) -> None:
         """Raise when a concept lies outside concept_filter, since it has no score there."""
-        if outside := sorted(set(concept_ids) - self._within(concept_ids, concept_filter)):
+        if outside := sorted(set(concept_ids) - self.within(concept_ids, concept_filter)):
             raise ValueError(
                 f"The concepts {outside} are outside the concept_filter, so they cannot be "
                 f"scored. Ask for a concept the scope selects, or widen the scope."
@@ -436,9 +436,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         """Score a concept that is below every one of concept_ids, and counts itself."""
         total = self._scope_total(concept_filter)
         self._require_in_scope(concept_ids, concept_filter)
-        below = self._closure(
-            concept_ids, SUBSUMES_FILTER, concept_filter, closure_mode=closure_mode
-        )
+        below = self.reach(concept_ids, HierarchyDirection.DOWN, concept_filter, closure_mode)
         shared = frozenset.intersection(
             *(below[concept_id] | {concept_id} for concept_id in concept_ids)
         )
@@ -450,7 +448,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         concept_b: int,
         concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         standardise: bool = False,
-        closure_mode: ClosureMode = ClosureMode.AUTO,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> ConceptSimilarity:
         """
         Score the similarity of two concepts through the ``Is a`` hierarchy.
@@ -472,8 +470,9 @@ class StructuralSimilarityMixin(HierarchyMixin):
             see :meth:`standardise`. Its ancestors are the union of theirs, and what is below
             it is what is below all of them, which gives its information content.
         closure_mode : ClosureMode
-            Where the ancestry is read from, see :meth:`closure`. ``AUTO`` reads
-            ``concept_ancestor`` for standard concepts, and ``WALK`` follows the ``Is a`` edges.
+            Where the ancestry are read from. ``TABLE`` reads ``concept_ancestor``, the OHDSI
+            ancestry, which has no rows for a concept_id that is not standard or classification.
+            ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
 
         Returns
         -------
@@ -491,7 +490,7 @@ class StructuralSimilarityMixin(HierarchyMixin):
         lineage = self._pair_lineage(
             concept_a,
             concept_b,
-            IS_A_FILTER,
+            HierarchyDirection.UP,
             concept_filter,
             standardise,
             closure_mode,

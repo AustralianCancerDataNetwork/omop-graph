@@ -500,18 +500,11 @@ def q_edges(
     return stmt
 
 
-def _between_active_concepts(
-    stmt: Select, edge_filter: EdgeFilter, *ends: InstrumentedAttribute
-) -> Select:
-    """Keep the rows whose concept at each of ends is active, if edge_filter wants active edges."""
-    if not edge_filter.active_only:
-        return stmt
-    for end in ends:
-        concept = aliased(Concept)
-        stmt = stmt.join(concept, concept.concept_id == end).where(
-            normalised_flag_expr(concept.invalid_reason).is_(None)
-        )
-    return stmt
+def _passes(through: ConceptFilter, concept_id: ColumnElement[int]) -> ColumnElement[bool]:
+    """Correlated test that the concept with concept_id is one that through selects."""
+    return exists(
+        _apply_scope(select(Concept.concept_id).where(Concept.concept_id == concept_id), through)
+    )
 
 
 def q_ohdsi_ancestry(
@@ -554,7 +547,10 @@ def q_ohdsi_ancestry(
 
 
 def q_closure(
-    concept_ids: tuple[int, ...], edge_filter: EdgeFilter, max_levels: int | None = None
+    concept_ids: tuple[int, ...],
+    edge_filter: EdgeFilter,
+    through: ConceptFilter = ACTIVE_CONCEPTS,
+    max_levels: int | None = None,
 ) -> Select:
     """
     Query the transitive closure of the edges of edge_filter.
@@ -570,9 +566,11 @@ def q_closure(
         The concepts to start from.
     edge_filter : EdgeFilter
         The edges to follow. Its kind and subkind fields are ignored, see
-        :func:`_filter_concept_relationships`. If it selects active edges only, an edge is
-        followed only between two active concepts, so a concept that is not active is
-        neither reached nor walked through, and reaches nothing itself.
+        :func:`_filter_concept_relationships`.
+    through : ConceptFilter
+        The concepts a walk may continue from. A concept that through does not select is
+        still reached, but nothing is followed from it. The start is not tested. It is a
+        scope, so it must not set ``limit``.
     max_levels : int, optional
         Follow at most this many edges in a row.
 
@@ -583,28 +581,22 @@ def q_closure(
     """
     near, far = Concept_Relationship.concept_id_1, Concept_Relationship.concept_id_2
     bounded = max_levels is not None
-    seed = _between_active_concepts(
-        _filter_concept_relationships(
-            select(
-                near.label("origin"),
-                far.label("reached"),
-                *([literal(1).label("level")] if bounded else []),
-            ).where(near.in_(concept_ids)),
-            edge_filter,
-        ),
+    seed = _filter_concept_relationships(
+        select(
+            near.label("origin"),
+            far.label("reached"),
+            *([literal(1).label("level")] if bounded else []),
+        ).where(near.in_(concept_ids)),
         edge_filter,
-        near,
-        far,
     )
     closure = seed.cte("closure", recursive=True)
     step = select(closure.c.origin, far, *([closure.c.level + 1] if bounded else []))
     step = step.select_from(closure).join(Concept_Relationship, near == closure.c.reached)
     if bounded:
         step = step.where(closure.c.level < max_levels)
-    step = _between_active_concepts(
-        _filter_concept_relationships(step, edge_filter), edge_filter, far
-    )
-    closure = closure.union(step)
+    if not through.is_empty():
+        step = step.where(_passes(through, closure.c.reached))
+    closure = closure.union(_filter_concept_relationships(step, edge_filter))
     return (
         select(closure.c.origin, closure.c.reached)
         .where(closure.c.origin != closure.c.reached)
@@ -963,7 +955,7 @@ def q_vocabulary_ids() -> Select:
 
 def q_concept_potential_ancestor(child_id: int, parent_id: int) -> Select:
     """
-    Check if a parent is an ancestor of a child (including immediate parent).
+    Check if a parent is an ancestor of a child, level 0 between different concept_ids included.
     """
     return select(
         Concept_Ancestor.ancestor_concept_id,
@@ -973,7 +965,7 @@ def q_concept_potential_ancestor(child_id: int, parent_id: int) -> Select:
         and_(
             Concept_Ancestor.ancestor_concept_id == parent_id,
             Concept_Ancestor.descendant_concept_id == child_id,
-            Concept_Ancestor.min_levels_of_separation > 0,
+            Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
         )
     )
 
@@ -983,6 +975,8 @@ def q_concept_potential_ancestors_batch(
 ) -> Select:
     """
     Check which of several candidate parents are ancestors of one or more children.
+
+    A concept_id is never its own ancestor, and level 0 between different concept_ids counts.
 
     Parameters
     ----------
@@ -999,14 +993,14 @@ def q_concept_potential_ancestors_batch(
         and_(
             Concept_Ancestor.ancestor_concept_id.in_(parent_ids),
             Concept_Ancestor.descendant_concept_id.in_(child_ids),
-            Concept_Ancestor.min_levels_of_separation > 0,
+            Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
         )
     )
 
 
 def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
     """
-    Count the number of ancestors for each concept in the batch.
+    Count the number of ancestors for each concept_id in the batch, level 0 between different concept_ids included.
     """
     return (
         select(
@@ -1018,6 +1012,6 @@ def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
             Concept.concept_id == Concept_Ancestor.descendant_concept_id,
         )
         .where(Concept.concept_id.in_(concept_ids))
-        .where(Concept_Ancestor.min_levels_of_separation > 0)
+        .where(Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id)
         .group_by(Concept.concept_id)
     )

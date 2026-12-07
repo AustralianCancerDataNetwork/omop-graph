@@ -22,11 +22,12 @@ from fixtures.hierarchy_cdm import (
 )
 from omop_alchemy.cdm.query import ConceptFilter
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import ClosureMode
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS, STANDARD_CONCEPTS
 
-AUTO = ClosureMode.AUTO
+TABLE = ClosureMode.TABLE
 
 
 @pytest.fixture(scope="module")
@@ -61,8 +62,12 @@ def test_a_standard_concept_reaches_no_non_standard_concept(kg) -> None:
     assert HIDDEN not in kg.common_ancestors(LUNG_CANCER, CANCER)
 
 
-def test_a_non_standard_concept_is_walked_through_the_non_standard_concepts(kg) -> None:
-    assert kg.common_ancestors(HIDDEN, CANCER) == {OUTER_ROOT}
+def test_a_non_standard_concept_has_no_ancestry_in_the_table_and_is_walked_in_walk_mode(kg) -> None:
+    assert kg.common_ancestors(HIDDEN, CANCER) == frozenset()
+    assert kg.common_ancestors(HIDDEN, CANCER, closure_mode=ClosureMode.WALK) == {
+        HIDDEN,
+        OUTER_ROOT,
+    }
 
 
 def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
@@ -125,7 +130,7 @@ def test_a_standardised_pair_scores_the_one_standard_concept_of_an_outside_conce
 
 def test_a_concept_with_several_standard_concepts_has_the_union_of_their_lineages(kg) -> None:
     def lineage(concept_id: int) -> frozenset[int]:
-        reached = kg.closure([concept_id], concept_filter=ACTIVE_CONCEPTS, closure_mode=AUTO)
+        reached = kg.reach([concept_id], HierarchyDirection.UP, ACTIVE_CONCEPTS, TABLE)
         return reached[concept_id] | {concept_id}
 
     union = lineage(LUNG_CANCER) | lineage(LUNG)
@@ -149,7 +154,7 @@ def test_a_concept_below_several_standard_concepts_is_as_specific_as_what_is_bel
 def test_what_is_below_all_of_several_concepts_is_counted_with_the_concept_itself(kg) -> None:
     total = kg._scope_size(ACTIVE_CONCEPTS)
 
-    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS, AUTO) == (
+    assert kg._combined_information_content((CANCER, SMOKING_RELATED), ACTIVE_CONCEPTS, TABLE) == (
         pytest.approx(math.log2(total / 2))
     )
 

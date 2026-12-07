@@ -36,6 +36,9 @@ STANDARD_CONCEPTS = ConceptFilter(
 )
 """A scope that selects the active standard and classification concepts."""
 
+ANY_STANDARD_CONCEPTS = ConceptFilter(require_standard=True, include_classification=True)
+"""A scope that selects the standard and classification concepts, active or not."""
+
 
 def _require_scope(concept_filter: ConceptFilter) -> ConceptFilter:
     """

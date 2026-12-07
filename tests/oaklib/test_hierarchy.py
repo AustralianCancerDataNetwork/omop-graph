@@ -222,11 +222,13 @@ def test_ancestors_take_many_starts_and_are_not_reflexive_over_each_other(adapte
     }
 
 
-def test_a_second_predicate_switches_the_ancestors_from_the_table_to_a_walk(adapter) -> None:
+def test_no_predicates_read_the_table_and_any_predicates_walk_the_edges(adapter) -> None:
+    table = set(adapter.ancestors(curie(LUNG_CANCER), reflexive=False))
     only_is_a = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False))
     with_site = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A, SITE], reflexive=False))
 
-    assert curie(COHORT) in only_is_a
+    assert curie(COHORT) in table
+    assert curie(COHORT) not in only_is_a
     assert curie(COHORT) not in with_site
 
 
@@ -234,11 +236,12 @@ def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter
     entailed = set(
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], method=GraphTraversalMethod.ENTAILMENT)
     )
-    read = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False))
+    table = set(adapter.ancestors(curie(LUNG_CANCER), reflexive=False))
 
-    assert curie(COHORT) in read
+    assert curie(COHORT) in table
     assert curie(COHORT) not in entailed
-    assert read - {curie(COHORT)} == entailed
+    assert table - {curie(COHORT)} == entailed
+    assert set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False)) == entailed
 
 
 def test_descendants_and_their_count(adapter) -> None:
@@ -355,7 +358,7 @@ def test_a_non_standard_concept_takes_the_ancestors_of_its_standard_concepts(
         curie(LUNG),
         curie(THORAX_ORGAN),
     }
-    assert list(standardising.ancestors(curie(ORPHAN), reflexive=False)) == []
+    assert list(standardising.ancestors(curie(ORPHAN), reflexive=False)) == [curie(COHORT)]
 
 
 def test_a_concept_with_several_standard_concepts_walks_through_each_with_standardise(
@@ -428,13 +431,15 @@ def test_a_parent_outside_the_adapters_scope_is_replaced_by_its_own_parents(adap
     assert set(adapter.hierarchical_parents(curie(CANCER))) == {curie(DISEASE), curie(OUTER_ROOT)}
 
 
-def test_an_empty_predicate_list_follows_nothing_and_none_follows_is_a(adapter) -> None:
+def test_an_empty_predicate_list_follows_nothing_and_none_reads_the_table(adapter) -> None:
     assert list(adapter.ancestors(curie(LUNG_CANCER), [], reflexive=False)) == []
     assert list(adapter.descendants(curie(DISEASE), [], reflexive=False)) == []
     assert set(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False)) == set(
+        adapter.ancestors(curie(LUNG_CANCER), reflexive=False)
+    )
+    assert set(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False)) > set(
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False)
     )
-    assert list(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False))
 
 
 def test_a_predicate_that_leads_the_wrong_way_is_refused_with_the_one_to_pass(adapter) -> None:

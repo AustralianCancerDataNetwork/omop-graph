@@ -23,7 +23,8 @@ for path in paths:
 * When there are more than `max_paths` shortest paths, the ones through the lowest concept id where the two ends meet come first. The result does not depend on the order in which the database returns the edges.
 * A concept to itself gives one empty path.
 * `traced=True` also returns a `GraphTrace` of the search, which shows why a path was or was not found. It lists each concept expanded with the edges read from it and its depth, counted from the end of the search that expanded it, and says why the search stopped as a `TerminationReason`.
-* `edge_filter`, `max_depth`, `max_paths` and `traced` are keyword arguments.
+* `through` selects the concepts a path may pass through between the two ends. It selects every concept by default, so a path passes through deprecated concepts too. A concept that `through` does not select can still end a path, and the start and the target are never tested. Pass `ACTIVE_CONCEPTS` to leave out paths through deprecated concepts.
+* `edge_filter`, `through`, `max_depth`, `max_paths` and `traced` are keyword arguments.
 
 A `GraphPath` holds its `steps`, each a subject, a relationship id and an object. `nodes()` lists the concept ids along it.
 

@@ -10,6 +10,7 @@ from sqlalchemy.sql import Select
 # Local Application Imports
 from .._streaming import stream
 from ..model.edges import (
+    ClosureMode,
     EdgeFilter,
 )
 from ..model.scope import ACTIVE_CONCEPTS
@@ -55,83 +56,113 @@ class EnumerationMixin(EdgesMixin):
         concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> Generator[int, None, None]:
         """
-        Yield root concepts (no parents) among those selected by concept_filter.
+        Yield root concept_ids (no parents) among those selected by concept_filter.
 
-        Without edge_filter the parents are the closure's ancestors within one level. With it, a
-        parent is the target of an outgoing edge it selects. With limit, the lowest ids are
-        yielded.
+        With ``TABLE`` a parent is an ancestor within one level in ``concept_ancestor``,
+        level 0 included. With ``WALK`` a parent is the target of an outgoing edge that
+        edge_filter selects, all edges when edge_filter is None. With limit, the lowest
+        concept_ids are yielded.
 
         Parameters
         ----------
         concept_filter : ConceptFilter
-            The concepts to select.
-        edge_filter : EdgeFilter | None
-            Which edges make a concept a parent or a child, the closure when None.
+            The concept_ids to select.
+        edge_filter : EdgeFilter, optional
+            The edges that make a concept_id a parent or a child. It applies to ``WALK`` only,
+            and ``TABLE`` rejects it.
         limit : int, optional
-            The most ids to yield, the lowest first.
+            The most concept_ids to yield, the lowest first.
+        closure_mode : ClosureMode
+            ``TABLE`` reads ``concept_ancestor`` and ``WALK`` reads the edges.
 
         Yields
         ------
         int
-            The concept ids.
+            The concept_ids.
+
+        Raises
+        ------
+        ValueError
+            If closure_mode is ``TABLE`` and edge_filter is given.
         """
-        return self._enumerate(q_roots, concept_filter, edge_filter, limit)
+        return self._enumerate(q_roots, concept_filter, edge_filter, limit, closure_mode)
 
     def leaves(
         self,
         concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> Generator[int, None, None]:
         """
-        Yield leaf concepts (no children) among those selected by concept_filter.
+        Yield leaf concept_ids (no children) among those selected by concept_filter.
 
-        Without edge_filter the children are the closure's descendants within one level. With it,
-        a child is the source of an incoming edge it selects.
+        With ``TABLE`` a child is a descendant within one level in ``concept_ancestor``,
+        level 0 included. With ``WALK`` a child is the source of an incoming edge that
+        edge_filter selects, all edges when edge_filter is None. With limit, the lowest
+        concept_ids are yielded.
 
         Parameters
         ----------
         concept_filter : ConceptFilter
-            The concepts to select.
-        edge_filter : EdgeFilter | None
-            Which edges make a concept a parent or a child, the closure when None.
+            The concept_ids to select.
+        edge_filter : EdgeFilter, optional
+            The edges that make a concept_id a parent or a child. It applies to ``WALK`` only,
+            and ``TABLE`` rejects it.
         limit : int, optional
-            The most ids to yield, the lowest first.
+            The most concept_ids to yield, the lowest first.
+        closure_mode : ClosureMode
+            ``TABLE`` reads ``concept_ancestor`` and ``WALK`` reads the edges.
 
         Yields
         ------
         int
-            The concept ids.
+            The concept_ids.
+
+        Raises
+        ------
+        ValueError
+            If closure_mode is ``TABLE`` and edge_filter is given.
         """
-        return self._enumerate(q_leaves, concept_filter, edge_filter, limit)
+        return self._enumerate(q_leaves, concept_filter, edge_filter, limit, closure_mode)
 
     def singletons(
         self,
         concept_filter: ConceptFilter = ACTIVE_CONCEPTS,
         edge_filter: EdgeFilter | None = None,
         limit: int | None = None,
+        closure_mode: ClosureMode = ClosureMode.TABLE,
     ) -> Generator[int, None, None]:
         """
-        Yield singleton concepts (no parents and no children) among those selected by
-        concept_filter. See :meth:`roots` for edge_filter.
+        Yield singleton concept_ids (no parents and no children) among those selected by
+        concept_filter. See :meth:`roots` for edge_filter and closure_mode.
 
         Parameters
         ----------
         concept_filter : ConceptFilter
-            The concepts to select.
-        edge_filter : EdgeFilter | None
-            Which edges make a concept a parent or a child, the closure when None.
+            The concept_ids to select.
+        edge_filter : EdgeFilter, optional
+            The edges that make a concept_id a parent or a child. It applies to ``WALK`` only,
+            and ``TABLE`` rejects it.
         limit : int, optional
-            The most ids to yield, the lowest first.
+            The most concept_ids to yield, the lowest first.
+        closure_mode : ClosureMode
+            ``TABLE`` reads ``concept_ancestor`` and ``WALK`` reads the edges.
 
         Yields
         ------
         int
-            The concept ids.
+            The concept_ids.
+
+        Raises
+        ------
+        ValueError
+            If closure_mode is ``TABLE`` and edge_filter is given.
         """
-        return self._enumerate(q_singletons, concept_filter, edge_filter, limit)
+        return self._enumerate(q_singletons, concept_filter, edge_filter, limit, closure_mode)
 
     def _enumerate(
         self,
@@ -139,17 +170,22 @@ class EnumerationMixin(EdgesMixin):
         concept_filter: ConceptFilter,
         edge_filter: EdgeFilter | None,
         limit: int | None,
+        closure_mode: ClosureMode,
     ) -> Generator[int, None, None]:
-        """Stream build with edge_filter resolved, or every concept when it selects no edge."""
-        if edge_filter is None:
-            stmt = build(concept_filter, None, limit)
-        else:
-            resolved = self._resolve_edge_filter(edge_filter)
-            stmt = (
-                build(concept_filter, resolved, limit)
-                if resolved
-                else q_entities(concept_filter, limit)
-            )
+        """Stream build over the table, or over edge_filter resolved, every concept_id when it selects no edge."""
+        if closure_mode is ClosureMode.TABLE:
+            if edge_filter is not None:
+                raise ValueError(
+                    "The closure_mode TABLE reads concept_ancestor and takes no edge_filter. "
+                    "Pass closure_mode=ClosureMode.WALK to select edges."
+                )
+            return self._stream_ids(build(concept_filter, None, limit))
+        resolved = self._resolve_edge_filter(edge_filter)
+        stmt = (
+            build(concept_filter, resolved, limit)
+            if resolved
+            else q_entities(concept_filter, limit)
+        )
         return self._stream_ids(stmt)
 
     def _stream_ids(self, stmt: Select) -> Generator[int, None, None]:

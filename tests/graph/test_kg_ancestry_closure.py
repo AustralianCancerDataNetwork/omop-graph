@@ -1,4 +1,4 @@
-"""The closure modes, which read ``concept_ancestor`` for standard concepts or walk the edges."""
+"""The closure modes of ``reach``, which reads ``concept_ancestor`` or walks the edges, and ``closure``, which only walks."""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ from fixtures.hierarchy_cdm import (
 )
 from omop_alchemy.cdm.query import ConceptFilter
 
+from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import (
-    DEFAULT_EDGE_FILTER,
     IS_A_FILTER,
     SUBSUMES_FILTER,
     ClosureMode,
@@ -31,9 +31,10 @@ from omop_graph.graph.model.edges import (
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS
 
 TABLE_ANCESTORS = {CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT, OUTDATED}
-AUTO = ClosureMode.AUTO
 TABLE = ClosureMode.TABLE
 WALK = ClosureMode.WALK
+UP = HierarchyDirection.UP
+DOWN = HierarchyDirection.DOWN
 
 
 @pytest.fixture(scope="module")
@@ -42,116 +43,79 @@ def kg() -> Iterator[KnowledgeGraph]:
         yield KnowledgeGraph(sessions)
 
 
-def test_the_default_mode_walks_the_is_a_edges(kg) -> None:
+def test_closure_walks_the_is_a_edges(kg) -> None:
     strict = kg.closure([LUNG_CANCER])[LUNG_CANCER]
 
     assert COHORT not in strict
     assert HIDDEN in strict
-    assert strict == kg.closure([LUNG_CANCER], closure_mode=WALK)[LUNG_CANCER]
 
 
-def test_a_standard_concept_reads_what_the_table_holds(kg) -> None:
-    for mode in (AUTO, TABLE):
-        assert kg.closure([LUNG_CANCER], closure_mode=mode)[LUNG_CANCER] == TABLE_ANCESTORS
+def test_a_table_read_gives_what_the_table_holds(kg) -> None:
+    assert kg.reach([LUNG_CANCER], UP, None, TABLE)[LUNG_CANCER] == TABLE_ANCESTORS
 
 
 def test_the_table_reaches_no_non_standard_concept_the_walk_reaches(kg) -> None:
-    assert HIDDEN not in kg.closure([LUNG_CANCER], closure_mode=AUTO)[LUNG_CANCER]
+    assert HIDDEN not in kg.reach([LUNG_CANCER], UP, None, TABLE)[LUNG_CANCER]
 
 
 def test_the_strict_walk_in_a_standard_scope_is_within_the_table(kg) -> None:
-    for edge_filter in (IS_A_FILTER, SUBSUMES_FILTER):
-        walked = kg.closure([LUNG_CANCER, DISEASE], edge_filter, concept_filter=STANDARD_CONCEPTS)
-        read = kg.closure(
-            [LUNG_CANCER, DISEASE], edge_filter, concept_filter=STANDARD_CONCEPTS, closure_mode=AUTO
-        )
+    for direction in (UP, DOWN):
+        walked = kg.reach([LUNG_CANCER, DISEASE], direction, STANDARD_CONCEPTS, WALK)
+        read = kg.reach([LUNG_CANCER, DISEASE], direction, STANDARD_CONCEPTS, TABLE)
 
         assert all(walked[concept_id] <= read[concept_id] for concept_id in walked)
 
 
 def test_descendants_are_read_from_the_table(kg) -> None:
-    assert kg.closure([DISEASE], SUBSUMES_FILTER, closure_mode=AUTO)[DISEASE] == {
-        CANCER,
-        SMOKING_RELATED,
-        LUNG_CANCER,
-    }
+    assert kg.reach([DISEASE], DOWN, None, TABLE)[DISEASE] == {CANCER, SMOKING_RELATED, LUNG_CANCER}
 
 
-def test_auto_walks_a_non_standard_concept(kg) -> None:
-    assert kg.closure([HIDDEN], closure_mode=AUTO)[HIDDEN] == {OUTER_ROOT}
-    assert kg.closure([SOURCE], closure_mode=AUTO)[SOURCE] == frozenset()
+def test_the_table_reads_nothing_for_a_non_standard_concept_and_the_walk_reads_its_edges(
+    kg,
+) -> None:
+    assert kg.reach([HIDDEN], UP, None, TABLE)[HIDDEN] == frozenset()
+    assert kg.reach([HIDDEN], UP, None, WALK)[HIDDEN] == {OUTER_ROOT}
+    assert kg.reach([SOURCE], UP, None, WALK)[SOURCE] == frozenset()
 
 
-def test_table_reads_nothing_for_a_non_standard_concept(kg) -> None:
-    assert kg.closure([HIDDEN], closure_mode=TABLE)[HIDDEN] == frozenset()
-
-
-def test_a_standard_concept_without_rows_reaches_nothing_even_where_edges_exist(kg) -> None:
+def test_a_standard_concept_without_rows_reaches_nothing_from_the_table_where_edges_exist(
+    kg,
+) -> None:
     assert kg.closure([LOOP_A])[LOOP_A] == {LOOP_B}
-    assert kg.closure([LOOP_A], closure_mode=AUTO)[LOOP_A] == frozenset()
-
-
-def test_starts_of_both_kinds_are_answered_each_its_own_way(kg) -> None:
-    reached = kg.closure([LUNG_CANCER, HIDDEN], closure_mode=AUTO)
-
-    assert reached[LUNG_CANCER] == TABLE_ANCESTORS
-    assert reached[HIDDEN] == {OUTER_ROOT}
-
-
-def test_auto_walks_any_other_edge_filter(kg) -> None:
-    assert (
-        kg.closure([LUNG_CANCER], edge_filter=DEFAULT_EDGE_FILTER, closure_mode=AUTO)[LUNG_CANCER]
-        == kg.closure([LUNG_CANCER], edge_filter=DEFAULT_EDGE_FILTER)[LUNG_CANCER]
-    )
-
-
-def test_auto_walks_when_there_is_no_edge_filter(kg) -> None:
-    assert (
-        kg.closure([LUNG_CANCER], edge_filter=None, closure_mode=AUTO)[LUNG_CANCER]
-        == kg.closure([LUNG_CANCER], edge_filter=None)[LUNG_CANCER]
-    )
-
-
-def test_table_refuses_any_other_edge_filter(kg) -> None:
-    with pytest.raises(ValueError, match="IS_A_FILTER"):
-        kg.closure([LUNG_CANCER], edge_filter=DEFAULT_EDGE_FILTER, closure_mode=TABLE)
+    assert kg.reach([LOOP_A], UP, None, TABLE)[LOOP_A] == frozenset()
 
 
 def test_the_scope_is_applied_to_what_the_table_reaches(kg) -> None:
     scope = ConceptFilter(concept_ids=(DISEASE, COHORT))
 
-    assert kg.closure([LUNG_CANCER], concept_filter=scope, closure_mode=AUTO)[LUNG_CANCER] == {
-        DISEASE,
-        COHORT,
-    }
-
-
-def test_the_active_scope_selects_what_a_walk_reaches_anyway(kg) -> None:
-    assert (
-        kg.closure([LUNG_CANCER], concept_filter=ACTIVE_CONCEPTS, closure_mode=WALK)[LUNG_CANCER]
-        == kg.closure([LUNG_CANCER], closure_mode=WALK)[LUNG_CANCER]
-    )
+    assert kg.reach([LUNG_CANCER], UP, scope, TABLE)[LUNG_CANCER] == {DISEASE, COHORT}
 
 
 def test_the_active_scope_leaves_out_what_the_table_holds_for_a_deprecated_concept(kg) -> None:
-    for mode in (AUTO, TABLE):
-        assert kg.closure([LUNG_CANCER], concept_filter=ACTIVE_CONCEPTS, closure_mode=mode)[
-            LUNG_CANCER
-        ] == TABLE_ANCESTORS - {OUTDATED}
+    assert kg.reach([LUNG_CANCER], UP, ACTIVE_CONCEPTS, TABLE)[LUNG_CANCER] == (
+        TABLE_ANCESTORS - {OUTDATED}
+    )
 
 
 def test_a_non_standard_concept_stands_in_for_its_standard_concepts(kg) -> None:
-    assert kg.closure([SOURCE], standardise=True, closure_mode=AUTO)[SOURCE] == {
+    assert kg.reach([SOURCE], UP, None, TABLE, standardise=True)[SOURCE] == {
         LUNG_CANCER,
         *TABLE_ANCESTORS,
     }
 
 
+def test_a_stand_in_the_scope_does_not_select_is_not_reported(kg) -> None:
+    scope = ConceptFilter(concept_ids=(DISEASE,))
+
+    assert kg.reach([SOURCE], UP, scope, TABLE, standardise=True)[SOURCE] == {DISEASE}
+    assert kg.closure([SOURCE], concept_filter=scope, standardise=True)[SOURCE] == {DISEASE}
+
+
 def test_the_information_content_of_each_mode_is_kept_apart(kg) -> None:
     fresh = KnowledgeGraph(kg.session_factory)
     fresh.information_content([DISEASE], closure_mode=WALK)
-    fresh.information_content([DISEASE], closure_mode=AUTO)
-    fresh.information_content([DISEASE], closure_mode=AUTO)
+    fresh.information_content([DISEASE], closure_mode=TABLE)
+    fresh.information_content([DISEASE], closure_mode=TABLE)
 
     assert len(fresh._descendant_counts) == 2
 
@@ -189,27 +153,23 @@ def test_max_levels_stops_a_walk_after_that_many_steps(kg) -> None:
 
 
 def test_max_levels_reads_the_table_by_the_fewest_levels(kg) -> None:
-    assert kg.closure([LUNG_CANCER], closure_mode=TABLE, max_levels=1)[LUNG_CANCER] == {
+    assert kg.reach([LUNG_CANCER], UP, None, TABLE, max_levels=1)[LUNG_CANCER] == {
         DISEASE,
         COHORT,
         CANCER,
         SMOKING_RELATED,
     }
-    assert kg.closure([LUNG_CANCER], closure_mode=TABLE)[LUNG_CANCER] == TABLE_ANCESTORS
+    assert kg.reach([LUNG_CANCER], UP, None, TABLE)[LUNG_CANCER] == TABLE_ANCESTORS
 
 
 def test_max_levels_below_one_is_refused(kg) -> None:
     with pytest.raises(ValueError, match="max_levels"):
         kg.closure([LUNG_CANCER], max_levels=0)
+    with pytest.raises(ValueError, match="max_levels"):
+        kg.reach([LUNG_CANCER], UP, max_levels=0)
 
 
-def test_the_table_is_read_for_the_descendant_filter_too(kg) -> None:
-    assert kg.closure([DISEASE], SUBSUMES_FILTER, closure_mode=TABLE)[DISEASE] == {
-        CANCER,
-        SMOKING_RELATED,
-        LUNG_CANCER,
-    }
-    assert kg.closure([HIDDEN], SUBSUMES_FILTER, closure_mode=AUTO)[HIDDEN] == {
-        CANCER,
-        LUNG_CANCER,
-    }
+def test_a_start_that_is_not_standard_stands_in_for_its_standard_concepts_going_down(kg) -> None:
+    assert kg.reach([SOURCE], DOWN, None, TABLE, standardise=True)[SOURCE] == kg.reach(
+        [LUNG_CANCER], DOWN, None, TABLE
+    )[LUNG_CANCER] | {LUNG_CANCER}
