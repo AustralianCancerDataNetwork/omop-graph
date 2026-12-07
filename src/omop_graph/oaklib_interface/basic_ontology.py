@@ -706,8 +706,8 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         repeatedly. Climbing the parents reaches the ``Is a`` ancestors of the concept, and
         ``ancestors`` adds those only ``concept_ancestor`` holds, such as cohort ancestry.
         ``isa_only`` has no effect, since ``Is a`` is the only hierarchical relationship.
-        The level 1 ancestors of ``concept_ancestor``, which hold classification and
-        cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
+        The ancestors of ``concept_ancestor`` within one level, which include level 0 and
+        hold classification and cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
         """
         cid = self._resolve_concepts([curie]).get(curie)
         if cid is None:

@@ -103,7 +103,7 @@ def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Ses
         *edge_pair(HIDDEN, "Is a", "Subsumes", OUTER_ROOT),
         *edge_pair(OUTDATED, "Is a", "Subsumes", BEYOND),
         *edge_pair(LUNG, "Is a", "Subsumes", THORAX_ORGAN),
-        edge(LUNG_CANCER, "Has finding site", LUNG),
+        *edge_pair(LUNG_CANCER, "Has finding site", "Finding site of", LUNG),
         *edge_pair(LOOP_A, "Is a", "Subsumes", LOOP_B),
         *edge_pair(LOOP_B, "Is a", "Subsumes", LOOP_A),
         synonym(LUNG_CANCER, "Lung neoplasm", OMOPLanguage.ENGLISH),

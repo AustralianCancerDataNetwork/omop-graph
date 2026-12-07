@@ -6,7 +6,7 @@ import logging
 from collections.abc import Iterator
 
 import pytest
-from fixtures.helpers import MAPPED_FROM, MAPS_TO, SITE, SUBSUMES, curie
+from fixtures.helpers import MAPPED_FROM, MAPS_TO, SITE, SITE_OF, SUBSUMES, curie
 from fixtures.hierarchy_cdm import (
     CANCER,
     COHORT,
@@ -127,7 +127,8 @@ def test_entailed_between(adapter) -> None:
 
 def test_by_curie_variants_delegate(adapter) -> None:
     assert set(adapter.entailed_outgoing_relationships_by_curie(curie(LUNG))) == {
-        (IS_A, curie(THORAX_ORGAN))
+        (IS_A, curie(THORAX_ORGAN)),
+        (SITE_OF, curie(LUNG_CANCER)),
     }
     assert set(adapter.entailed_incoming_relationships_by_curie(curie(LUNG))) == {
         (SITE, curie(LUNG_CANCER)),
@@ -145,10 +146,9 @@ def test_a_mapping_is_not_generalised_up_the_hierarchy(adapter) -> None:
 
 
 def test_a_relationship_that_does_not_generalise_is_stored_edges_only(adapter) -> None:
-    assert (
-        set(adapter.entailed_outgoing_relationships(curie(LUNG), ["OMOP_REL:Finding%20site%20of"]))
-        == set()
-    )
+    assert set(adapter.entailed_outgoing_relationships(curie(LUNG), [SITE_OF])) == {
+        (SITE_OF, curie(LUNG_CANCER))
+    }
 
 
 def test_a_named_down_relationship_is_stored_edges_only(adapter) -> None:
@@ -461,8 +461,8 @@ def test_one_predicate_of_a_list_that_leads_the_wrong_way_refuses_the_call(adapt
 
 
 def test_a_predicate_without_a_direction_is_accepted_both_ways(adapter) -> None:
-    list(adapter.ancestors(curie(LUNG_CANCER), [SITE]))
-    list(adapter.descendants(curie(LUNG), [SITE]))
+    assert set(adapter.ancestors(curie(LUNG_CANCER), [SITE], reflexive=False)) == {curie(LUNG)}
+    assert set(adapter.descendants(curie(LUNG), [SITE], reflexive=False)) == {curie(LUNG_CANCER)}
 
 
 def test_the_hop_names_the_parents_it_replaced(adapter, caplog) -> None:

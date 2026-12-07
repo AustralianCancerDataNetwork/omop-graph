@@ -89,7 +89,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             Report only the parents it selects. A parent it excludes is not replaced by its
             own parents. It is a scope, so it must not set ``limit``.
         closure_mode : ClosureMode
-            ``TABLE`` reads the level 1 ancestors of ``concept_ancestor``, which hold
+            ``TABLE`` reads the ancestors of ``concept_ancestor`` within one level, which
+            include level 0, such as a branded drug under its clinical drug, and hold
             classification and cohort ancestry besides ``Is a``, and none for a non-standard
             concept. ``WALK`` follows one active ``Is a`` edge, see :meth:`closure`.
 
@@ -122,8 +123,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         concept_filter : ConceptFilter, optional
             Report only the children it selects. It is a scope, so it must not set ``limit``.
         closure_mode : ClosureMode
-            ``TABLE`` reads the level 1 descendants of ``concept_ancestor``, and ``WALK``
-            follows one active ``Subsumes`` edge, see :meth:`closure`.
+            ``TABLE`` reads the descendants of ``concept_ancestor`` within one level, which
+            include level 0, and ``WALK`` follows one active ``Subsumes`` edge, see :meth:`closure`.
 
         Returns
         -------

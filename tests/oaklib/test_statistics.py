@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-from fixtures.helpers import MAPS_TO, curie
+from fixtures.helpers import MAPS_TO, SITE_OF, curie
 from fixtures.hierarchy_cdm import (
     CANCER,
     DISEASE,
@@ -138,7 +138,9 @@ def test_gap_filling_follows_only_the_predicates_named(hierarchy) -> None:
     seeds = [curie(LUNG_CANCER), curie(LUNG)]
     site = (curie(LUNG_CANCER), "OMOP_REL:Has%20finding%20site", curie(LUNG))
 
-    assert set(hierarchy.gap_fill_relationships(seeds)) == {site}
+    site_of = (curie(LUNG), SITE_OF, curie(LUNG_CANCER))
+
+    assert set(hierarchy.gap_fill_relationships(seeds)) == {site, site_of}
     assert set(hierarchy.gap_fill_relationships(seeds, predicates=[site[1]])) == {site}
     assert list(hierarchy.gap_fill_relationships(seeds, predicates=[IS_A])) == []
     assert list(hierarchy.gap_fill_relationships(seeds, predicates=[])) == []

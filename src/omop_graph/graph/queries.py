@@ -840,8 +840,8 @@ def _has_edge(edge_filter: EdgeFilter | None, outgoing: bool) -> ColumnElement[b
 
     An outgoing edge is a row ``concept -relationship-> other`` and an incoming edge is a
     row ``other -relationship-> concept``. Without edge_filter the test is for an ancestor
-    at level 1 in ``concept_ancestor`` when outgoing, and for a descendant at level 1
-    otherwise.
+    other than the concept itself within one level in ``concept_ancestor`` when outgoing, and
+    for such a descendant otherwise. Level 0 counts, as for ``parents`` and ``children``.
 
     Parameters
     ----------
@@ -864,7 +864,8 @@ def _has_edge(edge_filter: EdgeFilter | None, outgoing: bool) -> ColumnElement[b
                     else Concept_Ancestor.ancestor_concept_id
                 )
                 == Concept.concept_id,
-                Concept_Ancestor.min_levels_of_separation == 1,
+                Concept_Ancestor.min_levels_of_separation <= 1,
+                Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
             )
         )
     own_end = Concept_Relationship.concept_id_1 if outgoing else Concept_Relationship.concept_id_2
@@ -884,7 +885,7 @@ def q_roots(
     """
     Query for root concepts (no parents).
 
-    Parents are the closure's level 1 ancestors, or with edge_filter the targets of
+    Parents are the closure's ancestors within one level, or with edge_filter the targets of
     outgoing edges it selects.
     """
     return limited(q_entities(concept_filter).where(~_has_edge(edge_filter, outgoing=True)), limit)
@@ -898,7 +899,7 @@ def q_leaves(
     """
     Query for leaf concepts (no children).
 
-    Children are the closure's level 1 descendants, or with edge_filter the sources of
+    Children are the closure's descendants within one level, or with edge_filter the sources of
     incoming edges it selects.
     """
     return limited(
