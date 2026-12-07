@@ -13,10 +13,10 @@ from fixtures.hierarchy_cdm import (
     HIDDEN,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
+    UNMAPPED,
+    UPDATED,
     hierarchy_cdm,
 )
 from omop_alchemy.cdm.query import ConceptFilter
@@ -82,7 +82,7 @@ def test_max_paths_limits_the_result(search) -> None:
 
 
 def test_unconnected_concepts_have_no_path(kg) -> None:
-    paths, trace = find_shortest_paths(kg, ORPHAN, DISEASE, traced=True)
+    paths, trace = find_shortest_paths(kg, UNMAPPED, DISEASE, traced=True)
 
     assert paths == []
     assert trace is not None
@@ -120,7 +120,7 @@ def test_a_traced_search_of_a_concept_to_itself_says_so(kg) -> None:
 
 def test_an_untraced_search_returns_no_trace(kg) -> None:
     assert find_shortest_paths(kg, LUNG_CANCER, DISEASE)[1] is None
-    assert find_shortest_paths(kg, ORPHAN, DISEASE)[1] is None
+    assert find_shortest_paths(kg, UNMAPPED, DISEASE)[1] is None
     assert find_shortest_paths(kg, DISEASE, DISEASE)[1] is None
 
 
@@ -371,7 +371,7 @@ def test_the_first_standard_concept_of_a_path_is_the_first_one_met() -> None:
 
 
 def test_a_path_passes_through_every_concept_by_default(search) -> None:
-    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER)) == [(CANCER, OUTDATED, BEYOND)]
+    assert _routes(search(CANCER, BEYOND, edge_filter=IS_A_FILTER)) == [(CANCER, UPDATED, BEYOND)]
 
 
 def test_a_path_does_not_pass_through_a_concept_that_through_does_not_select(search) -> None:
@@ -383,14 +383,14 @@ def test_a_path_can_end_on_a_concept_that_through_does_not_select(search) -> Non
     assert _routes(
         search(LUNG_CANCER, HIDDEN, edge_filter=IS_A_FILTER, through=STANDARD_CONCEPTS)
     ) == [(LUNG_CANCER, CANCER, HIDDEN)]
-    assert _routes(search(CANCER, OUTDATED, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
-        (CANCER, OUTDATED)
+    assert _routes(search(CANCER, UPDATED, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (CANCER, UPDATED)
     ]
 
 
 def test_a_path_can_start_on_a_concept_that_through_does_not_select(search) -> None:
-    assert _routes(search(OUTDATED, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
-        (OUTDATED, BEYOND)
+    assert _routes(search(UPDATED, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
+        (UPDATED, BEYOND)
     ]
 
 

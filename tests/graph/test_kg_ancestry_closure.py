@@ -13,10 +13,10 @@ from fixtures.hierarchy_cdm import (
     LOOP_A,
     LOOP_B,
     LUNG_CANCER,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
+    UPDATED,
     hierarchy_cdm,
 )
 from omop_alchemy.cdm.query import ConceptFilter
@@ -30,7 +30,7 @@ from omop_graph.graph.model.edges import (
 )
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS
 
-TABLE_ANCESTORS = {CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT, OUTDATED}
+TABLE_ANCESTORS = {CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT, UPDATED}
 TABLE = ClosureMode.TABLE
 WALK = ClosureMode.WALK
 UP = HierarchyDirection.UP
@@ -93,7 +93,7 @@ def test_the_scope_is_applied_to_what_the_table_reaches(kg) -> None:
 
 def test_the_active_scope_leaves_out_what_the_table_holds_for_a_deprecated_concept(kg) -> None:
     assert kg.reach([LUNG_CANCER], UP, ACTIVE_CONCEPTS, TABLE)[LUNG_CANCER] == (
-        TABLE_ANCESTORS - {OUTDATED}
+        TABLE_ANCESTORS - {UPDATED}
     )
 
 

@@ -41,7 +41,7 @@ class Node:
     Parameters
     ----------
     concept_id : int
-        The OMOP Concept ID.
+        The concept_id.
     is_standard : bool
         Whether this concept is a Standard Concept.
     """
@@ -86,7 +86,7 @@ class GraphPath:
     @property
     def start_concept_id(self) -> int:
         """
-        Get the concept ID of the first node in the path.
+        Get the concept_id of the first node in the path.
 
         Raises
         ------
@@ -104,7 +104,7 @@ class GraphPath:
         Returns
         -------
         int | None
-            The concept ID if found, otherwise None.
+            The concept_id if found, otherwise None.
         """
         for step in self.steps:
             if step.subject.is_standard:
@@ -115,7 +115,7 @@ class GraphPath:
 
     def nodes(self) -> tuple[int, ...]:
         """
-        Get all concept IDs in the path (start node + all object nodes).
+        Get all concept_ids in the path (start node + all object nodes).
         """
         if not self.steps:
             return ()
@@ -198,9 +198,9 @@ def _distinct_paths(
     kg : KnowledgeGraph
         The graph to read the concepts from.
     source : int
-        Start concept ID.
+        Start concept_id.
     target : int
-        End concept ID.
+        End concept_id.
     meeting_nodes : Iterable[int]
         The concepts where the two ends of the search met.
     parents_fwd : dict[int, list[tuple[int, str]]]
@@ -361,9 +361,9 @@ def find_shortest_paths(
     kg : KnowledgeGraph
         The graph instance.
     source : int
-        Start concept ID.
+        Start concept_id.
     target : int
-        End concept ID.
+        End concept_id.
     edge_filter : EdgeFilter
         Which edges to traverse. Defaults to active edges within a domain; set
         ``within_domain=False`` to allow cross-domain edges such as SNOMED
@@ -378,7 +378,7 @@ def find_shortest_paths(
         expanding once the depths of both together would exceed it. Defaults to ``6``.
     max_paths : int
         Maximum number of paths to return, each once. When there are more, the paths through
-        the lowest concept id where the two ends meet come first. Defaults to ``20``.
+        the lowest concept_id where the two ends meet come first. Defaults to ``20``.
     traced : bool
         If True, returns a GraphTrace object recording the search process.
 

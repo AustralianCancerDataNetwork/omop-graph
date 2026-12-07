@@ -19,13 +19,14 @@ class OMOPSkosInterface(OMOPMappingProviderInterface, SkosInterface):
     adapter's ``concept_filter``, and the exact and related concepts are the targets of
     the exact and related mappings of :meth:`sssom_mappings`. A parent or child outside the
     scope is replaced by its own parents or children, so :meth:`narrower` is the inverse
-    of :meth:`broader`. The exact and related concepts are named by their vocabulary code,
-    such as ``LOINC:C318``, and the others by ``OMOP:`` and the concept id.
+    of :meth:`broader`. The exact and related concepts are named by their
+    ``vocabulary_id:concept_code``, such as ``LOINC:C318``, and the others by ``OMOP:`` and
+    the concept_id.
 
     Notes
     -----
     The interface has no method for close matches, and ``Maps to`` is a close match, so
-    :meth:`exact` does not return the standard concept of a source code. Use
+    :meth:`exact` does not return the standard concept of a non-standard concept. Use
     :meth:`sssom_mappings` or :meth:`get_transitive_mappings_by_curie` for that.
     """
 

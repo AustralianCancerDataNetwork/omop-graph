@@ -156,7 +156,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         self, curies: Iterable[CURIE], *, verify: bool = True
     ) -> dict[CURIE, int]:
         """
-        Concept ids of the CURIEs that name a concept, each CURIE once, others left out.
+        concept_ids of the CURIEs that name a concept, each CURIE once, others left out.
 
         A CURIE that names no concept, or an ``OMOP`` CURIE of a concept that does not
         exist, is left out and one info message names them, except the CURIEs of
@@ -188,7 +188,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         return resolved
 
     def _resolve_pair(self, first: CURIE, second: CURIE) -> tuple[int, int] | None:
-        """The concept ids of two CURIEs in order, which may be one concept, or None if either is missing."""
+        """The concept_ids of two CURIEs in order, which may be one concept, or None if either is missing."""
         ids = self._resolve_concepts([first, second])
         return (ids[first], ids[second]) if first in ids and second in ids else None
 
@@ -456,7 +456,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         predicates. If no concept has an edge for a predicate, or no predicate is named, then
         no concept has a parent through it, so every concept is a root. ``ignore_owl_thing`` and
         ``annotated_roots`` have no effect.
-        ``id_prefixes`` are vocabulary ids or CURIE prefixes.
+        ``id_prefixes`` are vocabulary_ids or CURIE prefixes.
         """
         return self._enumerate(
             self.kg.roots, predicates, self._scope(filter_obsoletes, id_prefixes)

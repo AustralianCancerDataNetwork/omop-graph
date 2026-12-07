@@ -30,7 +30,7 @@ from omop_graph.reasoning.resolvers import CandidateHit
 from omop_graph.reasoning.standard_paths import StandardConcept, find_standard_paths
 
 TARGET_A, TARGET_B, LEAF, DEEP_LEAF = 10, 11, 20, 21
-SOURCE, SOURCE_TWO, SOURCE_CHAINED, SOURCE_DANGLING, SOURCE_CROSS, ORPHAN = 30, 31, 32, 33, 34, 35
+SOURCE, SOURCE_TWO, SOURCE_CHAINED, SOURCE_DANGLING, SOURCE_CROSS, UNMAPPED = 30, 31, 32, 33, 34, 35
 REPLACED, CHAIN_HEAD, CHAIN_MIDDLE, DRUG = 40, 50, 51, 70
 IDENTITY = EdgeFilter(predicate_kinds=frozenset({PredicateKind.IDENTITY}), within_domain=True)
 
@@ -55,7 +55,7 @@ def kg() -> Iterator[KnowledgeGraph]:
     rows = [
         *(concept(i) for i in (TARGET_A, TARGET_B, LEAF, DEEP_LEAF)),
         *(concept(i, standard_concept=None) for i in (SOURCE, SOURCE_TWO, SOURCE_CHAINED)),
-        *(concept(i, standard_concept=None) for i in (SOURCE_DANGLING, SOURCE_CROSS, ORPHAN)),
+        *(concept(i, standard_concept=None) for i in (SOURCE_DANGLING, SOURCE_CROSS, UNMAPPED)),
         *(concept(i, invalid_reason="D") for i in (REPLACED, CHAIN_HEAD, CHAIN_MIDDLE)),
         drug,
         *(
@@ -107,7 +107,7 @@ def test_a_candidate_with_several_standard_concepts_reaches_them_all(kg) -> None
 
 
 def test_edges_to_non_standard_concepts_are_not_followed(kg) -> None:
-    assert search(kg, [SOURCE_CHAINED, ORPHAN]) == [set(), set()]
+    assert search(kg, [SOURCE_CHAINED, UNMAPPED]) == [set(), set()]
 
 
 def test_an_edge_to_a_concept_that_does_not_exist_is_skipped_and_logged(kg, caplog) -> None:
@@ -169,7 +169,7 @@ def test_max_concepts_caps_each_candidate_apart(kg) -> None:
 
 
 def test_candidates_searched_together_give_the_results_of_searching_each_apart(kg) -> None:
-    candidates = [SOURCE, REPLACED, ORPHAN, SOURCE_TWO, CHAIN_HEAD, LEAF, SOURCE]
+    candidates = [SOURCE, REPLACED, UNMAPPED, SOURCE_TWO, CHAIN_HEAD, LEAF, SOURCE]
 
     for targets in (None, (TARGET_A, TARGET_B)):
         together = search(kg, candidates, targets)
@@ -178,7 +178,7 @@ def test_candidates_searched_together_give_the_results_of_searching_each_apart(k
 
 
 def test_results_keep_the_candidate_they_started_from(kg) -> None:
-    found = find_standard_paths(kg, None, [hit(SOURCE), hit(ORPHAN)], edge_filter=IDENTITY)
+    found = find_standard_paths(kg, None, [hit(SOURCE), hit(UNMAPPED)], edge_filter=IDENTITY)
 
     assert [c.original_id for c in found[0]] == [SOURCE]
     assert found[1] == []

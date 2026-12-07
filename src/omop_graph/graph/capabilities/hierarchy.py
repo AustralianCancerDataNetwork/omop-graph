@@ -742,9 +742,9 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         Parameters
         ----------
         child_ids : tuple of int
-            A tuple of descendant concept IDs for batch mode.
+            A tuple of descendant concept_ids for batch mode.
         parent_ids : tuple of int
-            Candidate ancestor concept IDs to check.
+            Candidate ancestor concept_ids to check.
 
         Returns
         -------

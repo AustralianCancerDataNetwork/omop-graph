@@ -6,7 +6,12 @@ The `omop-graph` library provides an adapter for the [Ontology Access Kit (OAK)]
 
 ## Overview
 
-The OAK implementation translates OMOP-specific concepts (Domains, Vocabularies, and Concept IDs) into the standardized **CURIE** (Compact URI) format and implements the OAK interfaces for labels and metadata, relationships and entailment, graph traversal, mappings, searching, and text annotation. The adapter only reads: vocabularies are loaded with `omop-alchemy`, and embeddings with `omop-emb`.
+The OAK implementation translates OMOP-specific concepts (Domains, Vocabularies, and concept_ids) into the standardized **CURIE** (Compact URI) format and implements the OAK interfaces for labels and metadata, relationships and entailment, graph traversal, mappings, searching, and text annotation. The adapter only reads: vocabularies are loaded with `omop-alchemy`, and embeddings with `omop-emb`.
+
+### Terms
+* `concept_id` is the identifier the OMOP CDM gives a concept. It is unique.
+* `concept_code` is the identifier the vocabulary itself uses for a concept, such as `E11.9` in `ICD10CM`. The OMOP CDM does not keep it unique within a `vocabulary_id`.
+* A `vocabulary_id:concept_code`, such as `SNOMED:44054006`, names a concept_id through its concept_code.
 
 ### Compliance Status
 The adapter implements the oaklib interfaces below and raises `OMOPUnsupportedError`, with the reason, for the methods that have no OMOP meaning. These tables are generated from the code, and a test reads the oaklib sources and checks that every method that raises `NotImplementedError` in an implemented interface is implemented, listed here, or guarded by a check the adapter always passes.
@@ -36,7 +41,7 @@ The primary adapter class that inherits from multiple OAK interfaces:
 * **`SkosInterface`**: The concepts as a SKOS vocabulary, see [SKOS](#skos).
 * **`SubsetterInterface`**: `gap_fill_relationships` and `extract_gap_filled_graph` over the entailed relationships.
 * **`SummaryStatisticsInterface`**: Counts of concepts, edges and synonyms, see [Summary statistics](#summary-statistics).
-* **`TextAnnotatorInterface`**: Grounds raw text to OMOP Concept IDs with the [grounding pipeline](../reasoning/grounding.md), see [Text Annotation](#text-annotation-grounding).
+* **`TextAnnotatorInterface`**: Grounds raw text to concept_ids with the [grounding pipeline](../reasoning/grounding.md), see [Text Annotation](#text-annotation-grounding).
 
 ### Identifiers
 | What | CURIE |
@@ -48,12 +53,12 @@ The primary adapter class that inherits from multiple OAK interfaces:
 | A category | `OMOP:<domain_concept_id>`, the domain of the concept |
 
 * A relationship is shown from the child to the parent: for hierarchy relationships only the upward direction (`Is a`) is listed, and the children of a concept are the subjects of the relationships into it. The downward direction (`Subsumes`) can be asked for by name.
-* A vocabulary id that is not a valid CURIE prefix, such as `Nebraska Lexicon`, is written `Nebraska_Lexicon` in CURIEs, and either spelling is accepted as input, including in `id_prefixes`.
-* A concept code is percent-encoded in a CURIE, so the code `[iU]/L` of the `UCUM` vocabulary is `UCUM:%5BiU%5D%2FL`.
-* OMOP does not keep a code unique within its vocabulary. A `vocabulary_id:concept_code` names the valid concept when only one has the code. When several do, it names none and a warning lists their `OMOP:<concept_id>` CURIEs, which are always unambiguous.
+* A vocabulary_id that is not a valid CURIE prefix, such as `Nebraska Lexicon`, is written `Nebraska_Lexicon` in CURIEs, and either spelling is accepted as input, including in `id_prefixes`.
+* A concept_code is percent-encoded in a CURIE, so the concept_code `[iU]/L` of the `UCUM` vocabulary_id is `UCUM:%5BiU%5D%2FL`.
+* A `vocabulary_id:concept_code` names the valid concept_id when only one has that concept_code. When several do, it names none and a warning lists their `OMOP:<concept_id>` CURIEs, which are always unambiguous.
 * A CURIE that names no concept is left out of the result instead of raising, and one info message names them. A predicate that names no OMOP relationship matches nothing and is named once, in a debug message when it is another ontology's, such as `BFO:0000050`, and in a warning when it has the `OMOP_REL` prefix, since it is then probably a typo.
 * `prefix_map` holds the oaklib defaults, `OMOP` and `OMOP_REL`. A vocabulary has no URI, since its name does not say whether it means what a registry prefix of the same name means, as `JAX` does not. Its CURIEs such as `LOINC:94762-2` are still valid, and `curie_to_uri` returns `None` for them.
-* `entities`, `roots`, `leafs` and `singletons` list active standard and classification concepts, and the walks report them. In OHDSI the standard concept carries the meaning and a source code is an alias that maps to it, so the adapter presents the concepts that carry meaning as its classes and exposes `Maps to` as a close match. Which concepts you start from is your choice, and a start outside this scope, such as an ICD10CM code, usually gives nothing. Pass `concept_filter=ConceptFilter(...)` to the constructor to change the scope, or `standardise=True` to stand the code in for its standard concepts.
+* `entities`, `roots`, `leafs` and `singletons` list active standard and classification concepts, and the walks report them. In OHDSI the standard concept carries the meaning and a non-standard concept is an alias that maps to it, so the adapter presents the concepts that carry meaning as its classes and exposes `Maps to` as a close match. Which concepts you start from is your choice, and a start outside this scope, such as a concept of `ICD10CM`, usually gives nothing. Pass `concept_filter=ConceptFilter(...)` to the constructor to change the scope, or `standardise=True` to stand it in for its standard concepts.
 * `roots`, `leafs` and `singletons` take the parents and children from the predicates you name. If no concept has an edge for a predicate, such as `BFO:0000050` (part of), then no concept has a parent through it, so every concept is a root.
 * An empty `subjects`, `objects` or `predicates` selects nothing, also in the walks, and only `None` selects everything. `None` means `rdfs:subClassOf` in the walks.
 * `entities(filter_obsoletes=False)` lists the concepts of `entities()` and the deprecated concepts of the filter's vocabularies and domains, whatever their standardness. The deprecated ones are what `obsoletes` yields. With an explicit `concept_filter` argument, the filter is used as given and `filter_obsoletes` does not apply. `limit` keeps the first entities, concepts in the order of their ids.
@@ -112,22 +117,22 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 * `descendants` of a concept near the top of a hierarchy return very many concepts.
 
 ### Mappings
-`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject. Both ends are named as their vocabulary names them, such as `ICD10CM:E11.9` and `SNOMED:44054006`, so `runoak normalize` and `runoak mappings -M` find the vocabulary by the prefix. A code that several concepts share is named by the concept's `OMOP:<concept_id>` CURIE instead, which is always unambiguous. Both forms are accepted wherever a concept is given. The cross-reference of a concept, `oio:hasDbXref`, is the exception: its subject is always the `OMOP` CURIE, since its object is already the vocabulary code. In one call a concept can be `ICD10CM:C301` on its mappings and `OMOP:301` on its cross-reference.
+`sssom_mappings` serves the OMOP mappings as SSSOM, with the looked up concept as the subject. Both ends are named as their vocabulary names them, such as `ICD10CM:E11.9` and `SNOMED:44054006`, so `runoak normalize` and `runoak mappings -M` find the vocabulary by the prefix. A concept_code that several concept_ids share is named by the `OMOP:<concept_id>` CURIE instead, which is always unambiguous. Both forms are accepted wherever a concept is given. The cross-reference of a concept, `oio:hasDbXref`, is the exception: its subject is always the `OMOP` CURIE, since its object is already the `vocabulary_id:concept_code`. In one call a concept can be `ICD10CM:C301` on its mappings and `OMOP:301` on its cross-reference.
 
 | OMOP relationship | SSSOM predicate |
 | --- | --- |
 | Identity, exact equivalence (`SNOMED - LOINC eq`, the relationships OMOP tags as equivalent) | `skos:exactMatch` when one to one, otherwise `skos:closeMatch` |
 | Identity, near equivalence (`Maps to`, `Mapped from`, `Has standard brand`) | `skos:closeMatch` |
 | Association, mapping (`ICDO - SNOMED`) | `skos:relatedMatch` |
-| Concept vocabulary and code | `oio:hasDbXref` |
+| Concept `vocabulary_id` and `concept_code` | `oio:hasDbXref` |
 
-* `Maps to` is a close match even when it is one to one. It says which standard concept stands for the source code, and that concept is often broader or narrower than the code.
+* `Maps to` is a close match even when it is one to one. It says which standard concept stands for the non-standard concept, and that concept is often broader or narrower than it.
 * Version lineage such as `Concept replaced by` is not a mapping, and neither is a concept mapped to itself or the value family such as `Maps to value`, which only completes a `Maps to`.
 * Every mapping states its `mapping_cardinality`, `1:1`, `1:n`, `n:1` or `n:n`. It is counted from the valid relationships of the same id in the connected database, so on a subset of the CDM it is relative to the rows that subset holds. A concept that maps to several concepts, or shares its target with others, is not equivalent to one of them alone, so only a `1:1` mapping is `skos:exactMatch`.
-* Each mapping is labelled with the names of its two concepts, so `runoak normalize` prints them. A cross-reference is labelled with the concept only, since its object is a code.
+* Each mapping is labelled with the names of its two concepts, so `runoak normalize` prints them. A cross-reference is labelled with the concept only, since its object is a `vocabulary_id:concept_code`.
 * OMOP stores each pair in both directions, so a standard concept has a mapping to every source concept that maps to it. Without concepts, `sssom_mappings` lists both directions of each pair.
 * The justification is `semapv:UnspecifiedMatching`, since OMOP does not record how a mapping was made. The date is when the relationship became valid, and is left out when it is Athena's placeholder `1970-01-01`. The comment names the OMOP relationship. The `subject_source` and `object_source` are the CURIEs of the vocabulary concepts of the two vocabularies, as `ontologies` lists them.
-* A source or code can use a vocabulary id that is not a valid CURIE prefix, such as `Nebraska Lexicon`. In a code it is written `Nebraska_Lexicon`. Either spelling, or the CURIE of the vocabulary concept, is accepted as a `source`.
+* A `source` or a concept_code CURIE can use a vocabulary_id that is not a valid CURIE prefix, such as `Nebraska Lexicon`. In a CURIE it is written `Nebraska_Lexicon`. Either spelling, or the CURIE of the vocabulary concept, is accepted as a `source`.
 * The cross-reference is a mapping only, so it is not in `entity_alias_map`. It can be looked up from the concept or from `vocabulary_id:concept_code`.
 * Mappings are not limited to the adapter's `concept_filter`.
 * `get_transitive_mappings_by_curie` follows `Maps to` from a non-standard concept to the standard concepts it maps to, as `skos:closeMatch`, and a standard concept has none. OMOP maps many concepts to one and stores each mapping in both directions, so following them both ways would join every concept that shares a target, and the result would be most of a vocabulary. `get_mapping_clusters` is unsupported since it would load about 20 million mappings.
@@ -135,7 +140,7 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 ### SKOS
 `broader` and `narrower` are the `Is a` parents and children, and `exact` and `related` are the targets of the `skos:exactMatch` and `skos:relatedMatch` mappings of [Mappings](#mappings). `concepts` lists the entities of the adapter.
 
-* The interface has no method for close matches, and `Maps to` is a close match, so `exact` does not return the standard concept of a source code. Use `sssom_mappings` or `get_transitive_mappings_by_curie` for that.
+* The interface has no method for close matches, and `Maps to` is a close match, so `exact` does not return the standard concept of a non-standard concept. Use `sssom_mappings` or `get_transitive_mappings_by_curie` for that.
 * `broader` replaces a parent outside the adapter's `concept_filter` by its own parents, as `hierarchical_parents` does, and `narrower` replaces a child outside it by its own children, so `narrower` is the inverse of `broader`.
 * `exact` and `related` name the other end in one of two ways:
   * `vocabulary_id:concept_code` (e.g. `LOINC:C318`), when it names the `concept_id` of the other end. It does so in two cases:
@@ -216,7 +221,7 @@ for parent in adapter.hierarchical_parents("OMOP:313217"):
 
 `basic_search` returns the best matches first and honours `limit`:
 
-* Labels are always searched, aliases with the `ALIAS` property, and identifiers (an `OMOP` CURIE or `vocabulary:code`) with `IDENTIFIER` or `MAPPED_IDENTIFIER`.
+* Labels are always searched, aliases with the `ALIAS` property, and identifiers (an `OMOP` CURIE or `vocabulary_id:concept_code`) with `IDENTIFIER` or `MAPPED_IDENTIFIER`.
 * The order is identifier, exact label, labels starting with the term (`STARTS_WITH` syntax or `is_partial`), then labels containing it (`is_partial`), then full-text matches (`is_fuzzy`, only where the database has the index). Within a kind, standard and active concepts come first.
 * Matching is case-insensitive, and `%`, `_` and `\` in the term match themselves. Deprecated concepts are left out unless `include_obsoletes_in_results` is set.
 * The adapter's `concept_filter` narrows the vocabularies and domains searched, but not standardness.

@@ -10,8 +10,8 @@ from fixtures.hierarchy_cdm import (
     DISEASE,
     HIDDEN,
     LUNG_CANCER,
-    OUTDATED,
     SMOKING_RELATED,
+    UPDATED,
     hierarchy_cdm,
 )
 from fixtures.mappings_cdm import (
@@ -196,7 +196,7 @@ def test_a_scope_filters_the_parents_read_from_the_table(hierarchy_kg) -> None:
 
 
 def test_a_deprecated_concept_has_the_parents_of_its_active_is_a_edges(hierarchy_kg) -> None:
-    assert hierarchy_kg.parents(OUTDATED, closure_mode=WALK) == (BEYOND,)
+    assert hierarchy_kg.parents(UPDATED, closure_mode=WALK) == (BEYOND,)
 
 
 def test_the_is_a_parents_are_the_targets_of_active_is_a_edges(hierarchy_kg) -> None:

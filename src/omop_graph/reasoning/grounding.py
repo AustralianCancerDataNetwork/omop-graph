@@ -49,7 +49,7 @@ class GroundingConstraints:
     Parameters
     ----------
     parent_ids : tuple[int, ...], optional
-        OMOP Concept IDs that act as required ancestors for any valid result. When
+        concept_ids that act as required ancestors for any valid result. When
         None, grounding is unconstrained: candidates are still resolved and
         standardized via identity hops, but without ancestor verification. This
         trades disambiguation power for coverage. Results are ranked by relevance

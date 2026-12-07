@@ -9,7 +9,7 @@ It focuses on data definitions and classification logic, not graph traversal alg
 Supported Relationships (``PredicateKind``)
 --------------------------------------------
 * Hierarchy: Structural parent/child relationships (e.g., 'is a', 'subsumes').
-* Identity: Semantic equivalence (e.g., 'maps to', source code to standard concept).
+* Identity: Semantic equivalence (e.g., 'maps to', non-standard concept to standard concept).
 * Composition: Part-whole/component relationships.
 * Association: General, non-hierarchical relationships between concepts.
 * Attribute: Descriptive properties (e.g., 'has dose form').
@@ -131,11 +131,11 @@ class EdgeView:
     Parameters
     ----------
     subject_id : int
-        The OMOP Concept ID of the source.
+        The concept_id of the source.
     predicate_id : str
         The relationship ID (e.g., 'is a', 'mapped from').
     object_id : int
-        The OMOP Concept ID of the target.
+        The concept_id of the target.
     valid_start_date : date, optional
         The date the relationship became valid.
     valid_end_date : date, optional

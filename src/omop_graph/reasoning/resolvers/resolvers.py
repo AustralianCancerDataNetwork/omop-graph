@@ -42,7 +42,7 @@ class CandidateHit:
     Parameters
     ----------
     concept_id : int
-        The OMOP Concept ID.
+        The concept_id.
     match_kind : LabelMatchKind
         The kind of match of this hit.
     matched_concept_label : str

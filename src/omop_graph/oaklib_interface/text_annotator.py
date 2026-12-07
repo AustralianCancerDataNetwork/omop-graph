@@ -55,7 +55,7 @@ class OMOPTextAnnotatorInterface(OMOPBaseInterface, TextAnnotatorInterface):
 
     def _parent_id(self, parent: str) -> int:
         """
-        The concept id of a ``parent_ids`` entry, given as an id or as a CURIE.
+        The concept_id of a ``parent_ids`` entry, given as an id or as a CURIE.
 
         Raises
         ------

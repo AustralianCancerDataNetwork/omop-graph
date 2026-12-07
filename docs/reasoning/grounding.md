@@ -1,6 +1,6 @@
 # Semantic Grounding
 
-Grounding is the process of mapping a raw string to a **Standard OMOP Concept ID**, a concept of the standardised vocabulary.
+Grounding is the process of mapping a raw string to a **standard concept**, one of the standardised vocabulary.
 Extracting standardised concepts from free text makes the information searchable and comparable across sources.
 Traditional string matching fails on clinical free-text due to synonyms and ambiguity. By integrating **Database Constraints** and **Hierarchical Reasoning**, `omop-graph` ensures that an extraction of "Heart Attack" is correctly mapped to `OMOP:312327` (Acute myocardial infarction) and validated as a `Condition`.
 
@@ -21,7 +21,7 @@ To accelerate the grounding to standard concepts, `omop-graph` makes use of:
     The following steps summarise the entire grounding approach and are found in `omop_graph.reasoning.grounding`
 
 1. **Configuration**: Determine graph restrictions using [`GroundingConstraints`](#grounding-constraints)
-    - `parent_ids`: OMOP Concept IDs that act as required ancestors — any valid result must be a descendant of at least one of these.
+    - `parent_ids`: concept_ids that act as required ancestors — any valid result must be a descendant of at least one of these.
     - `concept_filter`: A [`ConceptFilter`](#conceptfilter) that filters the initial resolver query by domain, vocabulary, active status, and/or standard status.
     - `max_depth` / `predicate_kinds`: Control how far the ancestry check and the anchor walk may go, and along which relationship kinds.
 
@@ -45,8 +45,8 @@ Each check answers a different question. Lexical plausibility, whether the text 
 
 | Field | Type | Default | Purpose |
 |---|---|---|---|
-| `parent_ids` | `tuple[int, ...] \| None` | required | Only accept candidates that are descendants of these OMOP concept IDs (hierarchy validation via `concept_ancestor`). With `None` grounding runs unconstrained: candidates are standardised through identity edges but not checked against a hierarchy, which gives coverage but less disambiguation. |
-| `concept_filter` | `ConceptFilter \| None` | required | Filters applied to the initial resolver query (concept IDs, domain, vocabulary and standard/active flags). It is a scope, so it must not set `limit`. |
+| `parent_ids` | `tuple[int, ...] \| None` | required | Only accept candidates that are descendants of these concept_ids (hierarchy validation via `concept_ancestor`). With `None` grounding runs unconstrained: candidates are standardised through identity edges but not checked against a hierarchy, which gives coverage but less disambiguation. |
+| `concept_filter` | `ConceptFilter \| None` | required | Filters applied to the initial resolver query (concept_ids, domain, vocabulary and standard/active flags). It is a scope, so it must not set `limit`. |
 | `max_depth` | `int` | `6` | With `parent_ids`, the largest `concept_ancestor` distance between a standard concept and a parent, and the identity hops to the standard concept are not capped. Without `parent_ids`, the largest number of identity hops from the candidate to a standard concept. |
 | `predicate_kinds` | `frozenset[PredicateKind]` | `{IDENTITY}` | Relationship kinds followed when walking from a non-standard candidate to its standard anchor. Currently locked: `__post_init__` raises `ValueError` for any value other than exactly `frozenset({PredicateKind.IDENTITY})` — not yet configurable in practice, despite being a normal dataclass field. |
 
@@ -56,9 +56,9 @@ Each check answers a different question. Lexical plausibility, whether the text 
 
 | Field | Type | Default | Purpose |
 |---|---|---|---|
-| `concept_ids` | `tuple[int, ...]` | `None` | Restrict to a specific set of concept IDs. |
+| `concept_ids` | `tuple[int, ...]` | `None` | Restrict to a specific set of concept_ids. |
 | `domains` | `tuple[str, ...]` | `None` | Restrict by OMOP Domain ID (e.g. `"Condition"`, `"Drug"`). |
-| `vocabularies` | `tuple[str, ...]` | `None` | Restrict by Vocabulary ID (e.g. `"SNOMED"`, `"RxNorm"`). |
+| `vocabularies` | `tuple[str, ...]` | `None` | Restrict by vocabulary_id (e.g. `"SNOMED"`, `"RxNorm"`). |
 | `require_standard` | `bool` | `False` | When `True`, only standard concepts (`'S'`) are returned. |
 | `include_classification` | `bool` | `False` | With `require_standard`, also admits classification concepts (`'C'`). |
 | `require_active` | `bool` | `False` | When `True`, only concepts with an unset `invalid_reason` are returned. |

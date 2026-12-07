@@ -49,9 +49,9 @@ class EdgesMixin(PredicatesMixin):
         Parameters
         ----------
         subjects : Iterable[int] | None
-            Subject concept ids, or None for any.
+            Subject concept_ids, or None for any.
         objects : Iterable[int] | None
-            Object concept ids, or None for any.
+            Object concept_ids, or None for any.
         edge_filter : EdgeFilter, optional
             Which relationships to return. Defaults to ``DEFAULT_EDGE_FILTER``, which leaves
             out the metadata relationships. None selects every classified relationship.
@@ -113,7 +113,7 @@ class EdgesMixin(PredicatesMixin):
         Parameters
         ----------
         concept_ids : int, Iterable[int]
-            The source/target concept ID(s), however many.
+            The source/target concept_id(s), however many.
         direction : str
             'out' for outgoing, 'in' for incoming.
         edge_filter : EdgeFilter, optional

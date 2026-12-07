@@ -34,7 +34,7 @@ class OMOPLanguage(Enum):
 
     @classmethod
     def from_concept_id(cls, concept_id: int) -> OMOPLanguage | None:
-        """Return the language with this concept id, or None when it has no code."""
+        """Return the language with this concept_id, or None when it has no code."""
         return next((language for language in cls if language.concept_id == concept_id), None)
 
     @classmethod

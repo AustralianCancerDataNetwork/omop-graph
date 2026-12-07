@@ -38,7 +38,7 @@ from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
-DISEASE, CANCER, DELETED, OUTDATED, ICD_CODE, LONELY = 100, 101, 102, 103, 104, 105
+DISEASE, CANCER, DELETED, UPDATED, ICD_CODE, LONELY = 100, 101, 102, 103, 104, 105
 SNOMED_ONTOLOGY, ICD_ONTOLOGY, CONDITION_DOMAIN = 44819097, 44819098, 3
 
 
@@ -61,7 +61,7 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
         concept(DISEASE, "Disease"),
         concept(CANCER, "Cancer"),
         concept(DELETED, "Removed disease", invalid_reason="D"),
-        concept(OUTDATED, "Outdated disease", invalid_reason="U"),
+        concept(UPDATED, "Outdated disease", invalid_reason="U"),
         concept(ICD_CODE, "Code", vocabulary_id="ICD10", standard_concept=None),
         concept(LONELY, "Lonely disease"),
         relationship("Is a", "Subsumes"),
@@ -89,8 +89,8 @@ def adapter() -> Iterator[OMOPAlchemyImplementation]:
         classified("Concept replaces", PredicateKind.IDENTITY, "Version lineage"),
         edge(CANCER, "Is a", DISEASE),
         edge(DISEASE, "Subsumes", CANCER),
-        edge(OUTDATED, "Concept replaced by", CANCER),
-        edge(CANCER, "Concept replaces", OUTDATED),
+        edge(UPDATED, "Concept replaced by", CANCER),
+        edge(CANCER, "Concept replaces", UPDATED),
         ancestor(DISEASE, DISEASE, 0),
         ancestor(CANCER, CANCER, 0),
         ancestor(LONELY, LONELY, 0),
@@ -139,7 +139,7 @@ def test_unfiltered_entities_are_the_entities_and_the_obsoletes(adapter) -> None
 
     assert everything == set(adapter.entities()) | set(adapter.obsoletes())
     assert set(adapter.obsoletes()) <= everything
-    assert {f"OMOP:{DELETED}", f"OMOP:{OUTDATED}"} <= everything
+    assert {f"OMOP:{DELETED}", f"OMOP:{UPDATED}"} <= everything
     assert f"OMOP:{ICD_CODE}" not in everything
 
 

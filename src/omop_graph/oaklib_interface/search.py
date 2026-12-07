@@ -73,7 +73,7 @@ class OMOPSearchInterface(OMOPBasicOntologyInterface, SearchInterface):
 
         Labels are always searched, aliases with the ``ALIAS`` property and identifiers with
         ``IDENTIFIER`` or ``MAPPED_IDENTIFIER``. An identifier is an ``OMOP`` CURIE or a
-        ``vocabulary:code``. Matches are ordered by kind, then labels before aliases, and
+        ``vocabulary_id:concept_code``. Matches are ordered by kind, then labels before aliases, and
         within a kind by standard, active, shorter and lower id. The kinds are an identifier
         match, an exact label matched case-insensitively, a label starting with the term (for
         the ``STARTS_WITH`` syntax or ``is_partial``), a label containing the term (for

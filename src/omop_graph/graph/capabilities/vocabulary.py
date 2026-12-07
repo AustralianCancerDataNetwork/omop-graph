@@ -44,12 +44,12 @@ class VocabularyMixin(GraphCore):
 
     def domain_concept_ids(self) -> dict[str, int]:
         """
-        Return the concept id of each domain, keyed by ``domain_id``.
+        Return the concept_id of each domain, keyed by ``domain_id``.
 
         Returns
         -------
         dict[str, int]
-            The concept id of each domain.
+            The concept_id of each domain.
         """
         with self.session_factory() as session:
             return {row.domain_id: row.domain_concept_id for row in session.execute(q_domains())}
@@ -76,12 +76,12 @@ class VocabularyMixin(GraphCore):
 
     def synonym_language_ids(self) -> frozenset[int]:
         """
-        Return the language concept ids that at least one synonym uses.
+        Return the language concept_ids that at least one synonym uses.
 
         Returns
         -------
         frozenset[int]
-            The language concept ids.
+            The language concept_ids.
         """
         with self.session_factory() as session:
             return frozenset(session.execute(q_synonym_language_ids()).scalars())

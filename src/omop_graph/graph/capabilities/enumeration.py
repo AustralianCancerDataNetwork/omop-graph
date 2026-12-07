@@ -47,7 +47,7 @@ class EnumerationMixin(EdgesMixin):
         Yields
         ------
         int
-            The concept ids.
+            The concept_ids.
         """
         yield from self._stream_ids(q_entities(concept_filter, limit))
 
@@ -215,6 +215,6 @@ class EnumerationMixin(EdgesMixin):
         Yields
         ------
         int
-            The concept ids.
+            The concept_ids.
         """
         yield from self._stream_ids(q_obsolete_concepts(include_updated, concept_filter, limit))

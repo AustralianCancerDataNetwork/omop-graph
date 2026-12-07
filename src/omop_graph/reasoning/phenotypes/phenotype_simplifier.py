@@ -37,7 +37,7 @@ def find_common_parents(
     - This function is defined on standard concepts.
     - A parent is a concept above a seed in ``concept_ancestor``, which holds standard
     and classification concepts only
-        - A parent in a source vocabulary, such as an ICD10CM code, is never returned.
+        - A parent in a source vocabulary, such as a concept of ICD10CM, is never returned.
         - A parent that concept_filter does not select is never returned.
     - A seed that is not standard has no ancestors there
         - We convert the non-standard seed to the standard concepts it maps to
@@ -67,7 +67,7 @@ def find_common_parents(
     Returns
     -------
     dict[int, ParentStatistics]
-        The statistics of each parent, by its concept id.
+        The statistics of each parent, by its concept_id.
 
     Raises
     ------

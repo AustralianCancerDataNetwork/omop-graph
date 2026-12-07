@@ -5,7 +5,7 @@ This module contains factory functions that produce SQLAlchemy `Select` statemen
 These statements are executed by the `KnowledgeGraph` class against the OMOP CDM database.
 
 The queries cover:
-* Concept retrieval (by ID, code, or list).
+* Concept retrieval (by concept_id, concept_code, or list).
 * Label and Synonym matching (exact, fuzzy, full-text).
 * Predicate (Relationship) definitions.
 * Graph Traversal (outgoing/incoming edges).
@@ -130,7 +130,7 @@ def q_concept_view(concept_id: int) -> Select:
     Parameters
     ----------
     concept_id : int
-        The OMOP Concept ID.
+        The concept_id.
 
     Returns
     -------
@@ -159,7 +159,7 @@ def q_concept_views(concept_ids: tuple[int, ...], sort: bool = True) -> Select:
     Parameters
     ----------
     concept_ids : tuple[int, ...]
-        A tuple of OMOP Concept IDs.
+        A tuple of concept_ids.
     sort : bool, default True
         If True, order the concepts as label matches are ordered, see
         :func:`_concept_match_order_terms`.
@@ -224,19 +224,19 @@ def q_duplicated_concept_codes(
 
 def q_concepts_by_code(vocabulary_id: str, concept_code: str) -> Select:
     """
-    Query the id and validity of every concept with a vocabulary and code.
+    Query the concept_id and validity of every concept with a vocabulary_id and concept_code.
 
     Parameters
     ----------
     vocabulary_id : str
-        The vocabulary ID (e.g., 'SNOMED').
+        The vocabulary_id (e.g., 'SNOMED').
     concept_code : str
-        The source code (e.g., '12345').
+        The identifier the vocabulary itself uses (e.g., '12345').
 
     Returns
     -------
     Select
-        A statement selecting ``concept_id`` and ``is_valid``, ordered by concept id.
+        A statement selecting ``concept_id`` and ``is_valid``, ordered by concept_id.
     """
     return (
         select(Concept.concept_id, Concept.is_valid_expr().label("is_valid"))
@@ -647,7 +647,7 @@ def q_mappings(
     concept_ids: tuple[int, ...] | None, edge_filter: EdgeFilter, source: str | None = None
 ) -> tuple[Select, ...]:
     """
-    Query the edges of edge_filter with the vocabularies, codes and names of their concepts.
+    Query the edges of edge_filter with the vocabulary_id, concept_code and concept_name of their concepts.
 
     The rows have no cardinality. Counting it in this statement costs more than counting it
     apart, see :func:`q_shared_ends`.
@@ -814,7 +814,7 @@ def q_synonyms(concept_ids: tuple[int, ...], language_concept_id: int | None = N
 
 
 def q_synonym_language_ids() -> Select:
-    """Query the distinct language concept ids used by synonyms."""
+    """Query the distinct language concept_ids used by synonyms."""
     return select(Concept_Synonym.language_concept_id).distinct()
 
 
@@ -830,7 +830,7 @@ def q_vocabularies() -> Select:
 
 
 def q_domains() -> Select:
-    """Query all domains with their concept id."""
+    """Query all domains with their concept_id."""
     return select(Domain.domain_id, Domain.domain_concept_id)
 
 
@@ -949,7 +949,7 @@ def q_domain_ids() -> Select:
 
 
 def q_vocabulary_ids() -> Select:
-    """Query the vocabulary IDs of the vocabulary table."""
+    """Query the vocabulary_ids of the vocabulary table."""
     return select(Vocabulary.vocabulary_id)
 
 
@@ -981,9 +981,9 @@ def q_concept_potential_ancestors_batch(
     Parameters
     ----------
     child_ids : tuple of int
-        A tuple of descendant concept IDs for batch mode.
+        A tuple of descendant concept_ids for batch mode.
     parent_ids : tuple of int
-        Candidate ancestor concept IDs to check.
+        Candidate ancestor concept_ids to check.
     """
     return select(
         Concept_Ancestor.ancestor_concept_id,

@@ -99,7 +99,7 @@ class MappingCardinality(StrEnum):
 @dataclass(frozen=True)
 class MappingView:
     """
-    A concept relationship together with the vocabularies, codes and names of its two concepts.
+    A concept relationship together with the vocabulary_id, concept_code and concept_name of its two concepts.
 
     Parameters
     ----------
@@ -116,9 +116,9 @@ class MappingView:
     object_source : str
         The vocabulary of the object concept.
     subject_code : str
-        The code of the subject concept in its vocabulary.
+        The concept_code of the subject concept.
     object_code : str
-        The code of the object concept in its vocabulary.
+        The concept_code of the object concept.
     subject_name : str
         The name of the subject concept.
     object_name : str
@@ -175,7 +175,7 @@ class ConceptView:
     concept_name : str
         The human-readable name of the concept.
     concept_code : str
-        The source code in the original vocabulary.
+        The identifier the vocabulary itself uses.
     vocabulary_id : str
         The vocabulary identifier (e.g., 'SNOMED', 'RxNorm').
     domain_id : str
@@ -328,9 +328,9 @@ class AncestorMatch:
     Parameters
     ----------
     ancestor_concept_id : int
-        The concept ID of the ancestor.
+        The concept_id of the ancestor.
     descendant_concept_id : int
-        The concept ID of the descendant.
+        The concept_id of the descendant.
     min_levels_of_separation : int
         The shortest path distance between them (0 = self).
     """

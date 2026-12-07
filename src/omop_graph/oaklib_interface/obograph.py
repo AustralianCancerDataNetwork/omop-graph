@@ -50,11 +50,11 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
     connected through concept_ids outside the scope.
 
     The scope defaults to the active standard and classification concepts. In OHDSI the
-    standard concept carries the meaning and a source code is an alias that maps to it, so
-    the adapter presents the concepts that carry meaning as its classes. A start outside the
-    scope, such as an ICD10CM code, is not tested against it. It reports nothing when what it
-    reaches is outside the scope too. Change the ``concept_filter``, change the start, or use
-    ``standardise`` to stand the code in for its standard concepts.
+    standard concept carries the meaning and a non-standard concept is an alias that maps to
+    it, so the adapter presents the concepts that carry meaning as its classes. A start
+    outside the scope, such as a concept of ICD10CM, is not tested against it. It reports
+    nothing when what it reaches is outside the scope too. Change the ``concept_filter``,
+    change the start, or use ``standardise`` to stand it in for its standard concepts.
 
     Notes
     -----

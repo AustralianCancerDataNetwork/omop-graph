@@ -16,14 +16,14 @@ from fixtures.hierarchy_cdm import (
     LOOP_B,
     LUNG,
     LUNG_CANCER,
-    ORPHAN,
-    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
     SOURCE_LUNG,
     SOURCE_TWO,
     THORAX_ORGAN,
+    UNMAPPED,
+    UPDATED,
     hierarchy_cdm,
 )
 from oaklib.datamodels.vocabulary import IS_A
@@ -121,7 +121,7 @@ def test_entailed_between(adapter) -> None:
         SITE
     }
     assert list(adapter.entailed_relationships_between(curie(DISEASE), curie(LUNG_CANCER))) == []
-    assert list(adapter.entailed_relationships_between(curie(LUNG_CANCER), curie(OUTDATED))) == []
+    assert list(adapter.entailed_relationships_between(curie(LUNG_CANCER), curie(UPDATED))) == []
     assert list(adapter.entailed_relationships_between(curie(LUNG_CANCER), curie(COHORT))) == []
 
 
@@ -184,9 +184,9 @@ def test_every_entailed_relationship_is_streamed_once(adapter) -> None:
     assert (curie(LUNG_CANCER), IS_A, curie(DISEASE)) in streamed
     assert (curie(LUNG_CANCER), SITE, curie(THORAX_ORGAN)) in streamed
     assert not any(s == curie(COHORT) for s, _, _ in streamed)
-    assert (curie(CANCER), IS_A, curie(OUTDATED)) in streamed
-    assert (curie(LUNG_CANCER), IS_A, curie(OUTDATED)) not in streamed
-    assert not any(s == curie(OUTDATED) for s, _, _ in streamed)
+    assert (curie(CANCER), IS_A, curie(UPDATED)) in streamed
+    assert (curie(LUNG_CANCER), IS_A, curie(UPDATED)) not in streamed
+    assert not any(s == curie(UPDATED) for s, _, _ in streamed)
     assert set(adapter.relationships(include_entailed=True, predicates=[SITE])) == {
         (curie(LUNG_CANCER), SITE, curie(LUNG)),
         (curie(LUNG_CANCER), SITE, curie(THORAX_ORGAN)),
@@ -314,7 +314,7 @@ def test_a_concept_node(adapter) -> None:
 
 
 def test_a_deprecated_and_a_predicate_node(adapter) -> None:
-    assert adapter.node(curie(OUTDATED), include_metadata=True).meta.deprecated is True
+    assert adapter.node(curie(UPDATED), include_metadata=True).meta.deprecated is True
     predicate = adapter.node(SITE)
     assert (predicate.lbl, predicate.type) == ("Has finding site", "PROPERTY")
     assert adapter.node("OMOP:999999") is None
@@ -336,11 +336,11 @@ def standardising(adapter) -> OMOPAlchemyImplementation:
 
 
 def test_a_concept_stands_for_its_standard_concepts(adapter) -> None:
-    assert adapter.kg.standardise([LUNG_CANCER, SOURCE, SOURCE_TWO, ORPHAN]) == {
+    assert adapter.kg.standardise([LUNG_CANCER, SOURCE, SOURCE_TWO, UNMAPPED]) == {
         LUNG_CANCER: (LUNG_CANCER,),
         SOURCE: (LUNG_CANCER,),
         SOURCE_TWO: (LUNG_CANCER, LUNG),
-        ORPHAN: (),
+        UNMAPPED: (),
     }
 
 
@@ -358,7 +358,7 @@ def test_a_non_standard_concept_takes_the_ancestors_of_its_standard_concepts(
         curie(LUNG),
         curie(THORAX_ORGAN),
     }
-    assert list(standardising.ancestors(curie(ORPHAN), reflexive=False)) == [curie(COHORT)]
+    assert list(standardising.ancestors(curie(UNMAPPED), reflexive=False)) == [curie(COHORT)]
 
 
 def test_a_concept_with_several_standard_concepts_walks_through_each_with_standardise(

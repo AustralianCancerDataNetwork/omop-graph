@@ -55,9 +55,9 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
         Parameters
         ----------
         subjects : tuple[int, ...] | None
-            Subject concept ids.
+            Subject concept_ids.
         objects : tuple[int, ...] | None
-            Object concept ids. At least one of subjects and objects is required.
+            Object concept_ids. At least one of subjects and objects is required.
         edge_filter : EdgeFilter, optional
             Which asserted relationships to start from, as in :meth:`relationships`.
         concept_filter : ConceptFilter, optional

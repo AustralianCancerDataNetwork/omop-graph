@@ -66,7 +66,8 @@ class Subkinds:
 class HierarchyDirection(Enum):
     """Direction of a Hierarchy relationship, read from the stored edge ``concept_id_1 -> concept_id_2``.
 
-    ``UP`` means ``concept_id_2`` is the parent or group of ``concept_id_1``.
+    ``UP`` means ``concept_id_2`` is the parent or group of ``concept_id_1`` and ``DOWN``
+    that it is a child or member. These are the only two directions of a hierarchy edge.
     """
 
     UP = "up"

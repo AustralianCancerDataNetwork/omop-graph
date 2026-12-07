@@ -52,7 +52,7 @@ class StandardConcept:
     Attributes
     ----------
     concept_id : int
-        The OMOP Concept ID of the resolved standard concept.
+        The concept_id of the resolved standard concept.
     concept_name : str
         The name of the resolved standard concept.
     separation : int
@@ -65,7 +65,7 @@ class StandardConcept:
             from the original found concept to the standard concept.
         This is the only distance field consumed by scoring (``scoring.py``'s parsimony penalty).
     original_id : int
-        The OMOP Concept ID of the original candidate that search started from.
+        The concept_id of the original candidate that search started from.
     original_name : str
         The name of the original candidate concept.
     matched_concept_label : str
@@ -144,7 +144,7 @@ def find_standard_paths(
     kg : KnowledgeGraph
         The graph instance.
     targets : tuple of int, optional
-        Ancestor concept IDs to verify candidates against. A result is produced for
+        Ancestor concept_ids to verify candidates against. A result is produced for
         each target that a reached standard concept is a genuine descendant of. When
         None or empty, no ancestor verification is performed (see above).
     candidates : Sequence of CandidateHit

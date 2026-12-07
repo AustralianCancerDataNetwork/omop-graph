@@ -77,7 +77,7 @@ class LabelMatch:
     matched_concept_label : str
         The text in the database that matched (concept name or synonym).
     matched_concept_id : int
-        The OMOP Concept ID of the matched concept.
+        The concept_id of the matched concept.
     match_kind : LabelMatchKind
         How the match was found (Exact, FTS, Partial, Embedding).
     is_standard : bool
@@ -138,13 +138,13 @@ class LabelMatchGroupView:
     """
     A grouped collection of LabelMatch results.
 
-    Aggregates matches by Concept ID to present a unified view of
+    Aggregates matches by concept_id to present a unified view of
     why a specific concept was selected (e.g., matched via name AND synonym).
 
     Parameters
     ----------
     groups : dict[int, tuple[LabelMatch, ...]]
-        A dictionary mapping Concept ID to a tuple of sorted LabelMatches.
+        A dictionary mapping concept_id to a tuple of sorted LabelMatches.
     """
 
     groups: dict[int, tuple[LabelMatch, ...]]
@@ -154,7 +154,7 @@ class LabelMatchGroupView:
         """
         Construct a group view from a flat iterable of matches.
 
-        Matches are grouped by Concept ID.
+        Matches are grouped by concept_id.
 
         Notes
         -----

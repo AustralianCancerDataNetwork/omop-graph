@@ -8,9 +8,9 @@ from fixtures.hierarchy_cdm import (
     COHORT,
     DISEASE,
     LUNG_CANCER,
-    OUTDATED,
     OUTER_ROOT,
     SOURCE,
+    UPDATED,
     hierarchy_cdm,
 )
 from omop_alchemy.cdm.query import ConceptFilter
@@ -66,9 +66,9 @@ def test_a_scope_reports_only_the_concepts_it_selects(kg) -> None:
 
 
 def test_the_active_scope_leaves_out_an_ancestor_that_is_not_active(complete_kg) -> None:
-    assert OUTDATED in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ALL_CONCEPTS)[CANCER]
+    assert UPDATED in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ALL_CONCEPTS)[CANCER]
     assert (
-        OUTDATED not in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ACTIVE_CONCEPTS)[CANCER]
+        UPDATED not in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ACTIVE_CONCEPTS)[CANCER]
     )
 
 

@@ -43,7 +43,7 @@ class Subgraph:
     Parameters
     ----------
     nodes : frozenset[int]
-        The set of Concept IDs included in this subgraph.
+        The set of concept_ids included in this subgraph.
     edges : tuple[EdgeView, ...]
         The edges connecting these nodes.
     """
@@ -62,7 +62,7 @@ class TraceStep:
     depth : int
         The depth at which this node was visited.
     node : int
-        The Concept ID of the node being expanded.
+        The concept_id of the node being expanded.
     expanded_edges : tuple[EdgeView, ...]
         The edges read from this node, outgoing in a walk from a seed and towards it in a search from the target.
     """
@@ -82,7 +82,7 @@ class GraphTrace:
     Parameters
     ----------
     seeds : tuple[int, ...]
-        The starting concept IDs.
+        The starting concept_ids.
     steps : list[TraceStep]
         The sequence of expansions performed.
     terminated_reason : TerminationReason, optional
@@ -145,7 +145,7 @@ def traverse(
     kg : KnowledgeGraph
         The graph instance to query.
     seeds : Iterable[int]
-        The starting Concept IDs.
+        The starting concept_ids.
     edge_filter : EdgeFilter, optional
         Which edges to follow. Defaults to ``DEFAULT_EDGE_FILTER``, which leaves out the
         metadata relationships. None follows every classified relationship.
