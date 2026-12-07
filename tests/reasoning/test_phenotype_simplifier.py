@@ -20,6 +20,7 @@ from fixtures.hierarchy_cdm import (
     COHORT,
     DISEASE,
     LUNG_CANCER,
+    ORPHAN,
     SMOKING_RELATED,
     SOURCE,
     hierarchy_cdm,
@@ -99,6 +100,11 @@ def kg() -> Iterator[KnowledgeGraph]:
         edge(SEED_ONE, "Is a", TARGET_ONE),
         edge(OTHER_CHILD, "Is a", TARGET_ONE),
         edge(BELOW_SEED, "Is a", SEED_ONE),
+        ancestor(TARGET_ONE, STANDARD_OF_SEED),
+        ancestor(TARGET_ONE, SEED_ONE),
+        ancestor(TARGET_ONE, OTHER_CHILD),
+        ancestor(TARGET_ONE, BELOW_SEED, 2),
+        ancestor(SEED_ONE, BELOW_SEED),
         ancestor(PARENT, SEED_ONE),
         ancestor(PARENT, SEED_TWO),
         ancestor(PARENT, SOURCE_SEED),
@@ -156,7 +162,7 @@ def test_a_seed_that_does_not_exist_is_reported(kg) -> None:
 
 @pytest.fixture(scope="module")
 def hierarchy_kg() -> Iterator[KnowledgeGraph]:
-    with hierarchy_cdm() as sessions:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield KnowledgeGraph(sessions)
 
 
@@ -165,12 +171,13 @@ def test_a_parent_is_counted_by_the_seeds_below_it_and_the_others_it_would_add(
 ) -> None:
     parents = find_common_parents([LUNG_CANCER, SOURCE], hierarchy_kg, min_coverage=1)
 
-    assert set(parents) == {DISEASE, COHORT}
+    assert set(parents) == {DISEASE, CANCER, SMOKING_RELATED, COHORT}
     assert parents[DISEASE].found == {LUNG_CANCER}
     assert parents[DISEASE].descendants == {CANCER, SMOKING_RELATED, LUNG_CANCER}
     assert parents[DISEASE].coverage == 1
     assert parents[DISEASE].pollution == 2
     assert parents[DISEASE].purity == pytest.approx(1 / 3)
     assert parents[DISEASE].completeness == 0.5
-    assert parents[COHORT].pollution == 0
-    assert parents[COHORT].purity == 1.0
+    assert parents[COHORT].descendants == {LUNG_CANCER, ORPHAN}
+    assert parents[COHORT].pollution == 1
+    assert parents[COHORT].purity == 0.5

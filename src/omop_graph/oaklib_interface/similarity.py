@@ -61,7 +61,12 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         """The CURIEs, in id order, of what find returns for two concepts, none if either is unknown."""
         pair = self._resolve_pair(subject, object)
         found = (
-            find(*pair, concept_filter=self._population, standardise=self.standardise)
+            find(
+                *pair,
+                concept_filter=self._population,
+                standardise=self.standardise,
+                closure_mode=self.closure_mode,
+            )
             if pair
             else frozenset()
         )
@@ -241,7 +246,9 @@ class OMOPSemanticSimilarityInterface(OMOPBasicOntologyInterface, SemanticSimila
         pair = self._resolve_pair(subject, object)
         if pair is None:
             return None
-        similarity = self.kg.pairwise_similarity(*pair, self._population, self.standardise)
+        similarity = self.kg.pairwise_similarity(
+            *pair, self._population, self.standardise, self.closure_mode
+        )
         if min_jaccard_similarity is not None and similarity.jaccard < min_jaccard_similarity:
             return None
         if (

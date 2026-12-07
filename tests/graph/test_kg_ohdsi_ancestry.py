@@ -4,9 +4,11 @@ from collections.abc import Iterator
 
 import pytest
 from fixtures.hierarchy_cdm import (
+    CANCER,
     COHORT,
     DISEASE,
     LUNG_CANCER,
+    OUTDATED,
     OUTER_ROOT,
     SOURCE,
     hierarchy_cdm,
@@ -17,11 +19,18 @@ from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.nodes import AncestryLevels
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, ALL_CONCEPTS
 
 
 @pytest.fixture(scope="module")
 def kg() -> Iterator[KnowledgeGraph]:
     with hierarchy_cdm() as sessions:
+        yield KnowledgeGraph(sessions)
+
+
+@pytest.fixture(scope="module")
+def complete_kg() -> Iterator[KnowledgeGraph]:
+    with hierarchy_cdm(complete_ancestry=True) as sessions:
         yield KnowledgeGraph(sessions)
 
 
@@ -54,6 +63,13 @@ def test_a_scope_reports_only_the_concepts_it_selects(kg) -> None:
         DISEASE,
         OUTER_ROOT,
     }
+
+
+def test_the_active_scope_leaves_out_an_ancestor_that_is_not_active(complete_kg) -> None:
+    assert OUTDATED in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ALL_CONCEPTS)[CANCER]
+    assert (
+        OUTDATED not in complete_kg.ohdsi_ancestry([CANCER], concept_filter=ACTIVE_CONCEPTS)[CANCER]
+    )
 
 
 def test_an_unknown_concept_is_refused(kg) -> None:

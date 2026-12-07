@@ -41,8 +41,16 @@ IN_SCOPE = 11
 
 
 @contextmanager
-def hierarchy_cdm() -> Generator[sessionmaker[Session]]:
-    """Yield the session factory of the small hierarchy CDM."""
+def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Session]]:
+    """
+    Yield the session factory of the small hierarchy CDM.
+
+    Parameters
+    ----------
+    complete_ancestry : bool
+        If True, ``concept_ancestor`` also holds the ancestry of every ``Is a`` edge between
+        active standard concepts, as the OHDSI table does. By default it holds three rows.
+    """
     rows = [
         *(concept(concept_id) for concept_id in range(DISEASE, LOOP_B + 1)),
         concept(OUTDATED, invalid_reason="U", standard_concept=None),
@@ -111,5 +119,17 @@ def hierarchy_cdm() -> Generator[sessionmaker[Session]]:
         ),
         ancestor(LUNG_CANCER, LUNG_CANCER, 0),
     ]
+    if complete_ancestry:
+        rows += [
+            ancestor(DISEASE, CANCER),
+            ancestor(DISEASE, SMOKING_RELATED),
+            ancestor(CANCER, LUNG_CANCER),
+            ancestor(SMOKING_RELATED, LUNG_CANCER),
+            ancestor(THORAX_ORGAN, LUNG),
+            ancestor(OUTER_ROOT, CANCER, 2),
+            ancestor(OUTDATED, CANCER, 2),
+            ancestor(OUTDATED, LUNG_CANCER, 3),
+            ancestor(COHORT, ORPHAN),
+        ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

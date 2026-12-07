@@ -25,7 +25,7 @@ from oaklib.interfaces.obograph_interface import GraphTraversalMethod, OboGraphI
 from oaklib.types import CURIE, PRED_CURIE
 
 from omop_graph.extensions.relationship_classification import HierarchyDirection
-from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.edges import ClosureMode, EdgeFilter
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
@@ -185,8 +185,15 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         predicates: Iterable[PRED_CURIE] | None,
         direction: HierarchyDirection,
         scoped: bool,
+        strict: bool = False,
     ) -> dict[CURIE, list[CURIE]]:
-        """Map each start CURIE to the CURIEs reached from it, in one query per batch."""
+        """
+        Map each start CURIE to the CURIEs reached from it, in one query per batch.
+
+        The reach is that of :meth:`KnowledgeGraph.closure` in the adapter's ``closure_mode``,
+        which reads ``concept_ancestor`` for standard concepts when the predicate is ``Is a``.
+        With strict it always walks the ``Is a`` edges, which a graph needs to stay connected.
+        """
         starts = as_list(start_curies)
         ids = self._resolve_concepts(starts)
         edge_filter = EdgeFilter(
@@ -198,6 +205,7 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
             edge_filter,
             self._population if scoped else None,
             standardise=self.standardise,
+            closure_mode=ClosureMode.WALK if strict else self.closure_mode,
         )
         return {
             curie: [self.codec.concept_curie(other) for other in sorted(reached[concept_id])]
@@ -341,7 +349,7 @@ class OMOPOboGraphInterface(OMOPBasicOntologyInterface, OboGraphInterface):
         """The edges between the starts and the concepts reached from them, and those concepts."""
         starts = as_list(start_curies)
         predicates = self._traversal_predicates(predicates)
-        reached = self._reached(starts, predicates, direction, scoped=False)
+        reached = self._reached(starts, predicates, direction, scoped=False, strict=True)
         members = self._reached_members(reached)
         triples = list(self.relationships(subjects=members, objects=members, predicates=predicates))
         return triples, members

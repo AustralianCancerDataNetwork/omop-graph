@@ -17,6 +17,7 @@ from ..model.edges import (
     IDENTITY_FILTER,
     IS_A_FILTER,
     MAPS_TO_RELATIONSHIP_ID,
+    ClosureMode,
     EdgeFilter,
 )
 from ..model.nodes import (
@@ -25,7 +26,7 @@ from ..model.nodes import (
 )
 
 # Local Application Imports
-from ..model.scope import ACTIVE_CONCEPTS, restricted_to_ids
+from ..model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS, _require_scope, restricted_to_ids
 from ..queries import (
     q_children,
     q_closure,
@@ -251,6 +252,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         edge_filter: EdgeFilter = IS_A_FILTER,
         concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
+        closure_mode: ClosureMode = ClosureMode.WALK,
     ) -> dict[int, frozenset[int]]:
         """
         Find the concepts reached by following edges repeatedly from each concept.
@@ -258,6 +260,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         By default this is the strict ``Is a`` ancestors, which unlike :meth:`parents`
         (``concept_ancestor``) holds no cohort, therapeutic or composition ancestry. Other
         edge filters give the closure over other relationships, which can be very large.
+        ``closure_mode`` reads ``concept_ancestor`` instead where it matches, which is much
+        faster for broad concepts, see :class:`ClosureMode`. The table also follows the
+        other relationships that define ancestry, so a drug reaches its ingredient and a
+        class its members, and it holds no non-standard concept.
 
         With the default ``active_only`` an edge is followed only between two active
         concepts, as in the ``concept_ancestor`` table. A concept that is not active
@@ -282,6 +288,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             see :meth:`standardise`. It reaches those concepts and everything reached from
             them, besides what it reaches itself, whether or not concept_filter selects the
             standard concepts themselves.
+        closure_mode : ClosureMode
+            ``WALK`` follows the edges of edge_filter. ``TABLE`` reads ``concept_ancestor``,
+            and ``AUTO`` reads it for a standard or classification concept when edge_filter
+            is ``IS_A_FILTER`` and walks otherwise.
 
         Returns
         -------
@@ -292,10 +302,14 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         ------
         UnknownConceptError
             If a requested concept does not exist.
+        ValueError
+            If closure_mode is ``TABLE`` and edge_filter is not ``IS_A_FILTER``.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        return self._closure(starts, direction, edge_filter, concept_filter, standardise)
+        return self._closure(
+            starts, direction, edge_filter, concept_filter, standardise, closure_mode
+        )
 
     def _closure(
         self,
@@ -304,9 +318,16 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         edge_filter: EdgeFilter = IS_A_FILTER,
         concept_filter: ConceptFilter | None = None,
         standardise: bool = False,
+        closure_mode: ClosureMode = ClosureMode.WALK,
     ) -> dict[int, frozenset[int]]:
-        """Walk as :meth:`closure` does, without checking that the concepts exist."""
+        """Reach as :meth:`closure` does, without checking that the concepts exist."""
         starts = tuple(dict.fromkeys(concept_ids))
+        if concept_filter is not None:
+            _require_scope(concept_filter)
+        if closure_mode is ClosureMode.TABLE and edge_filter != IS_A_FILTER:
+            raise ValueError(
+                "The closure_mode TABLE reads concept_ancestor, so edge_filter must be IS_A_FILTER."
+            )
         if standardise:
             stands_in = self._stands_in(starts)
             walked = self._closure(
@@ -314,6 +335,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
                 direction,
                 edge_filter,
                 concept_filter,
+                closure_mode=closure_mode,
             )
             return {
                 concept_id: frozenset(
@@ -330,12 +352,27 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             if resolved.predicate_ids is not None:
                 followed &= resolved.predicate_ids
             resolved = replace(resolved, predicate_ids=followed)
+        to_walk = starts
+        tabled: set[int] = set()
+        if closure_mode is not ClosureMode.WALK and edge_filter == IS_A_FILTER:
+            tabled = (
+                set(starts)
+                if closure_mode is ClosureMode.TABLE
+                else self._within(starts, STANDARD_CONCEPTS)
+            )
+            to_walk = tuple(concept_id for concept_id in starts if concept_id not in tabled)
+            for origin, found in self._ohdsi_ancestry(tuple(tabled), direction).items():
+                reached[origin].update(found)
         if resolved is not None and resolved.predicate_ids:
             with self.session_factory() as session:
-                for batch in self.batches(starts):
+                for batch in self.batches(to_walk):
                     for origin, other in session.execute(q_closure(batch, direction, resolved)):
                         reached[origin].add(other)
-        if concept_filter is not None:
+        if concept_filter is not None and not (
+            not tabled
+            and concept_filter == ACTIVE_CONCEPTS
+            and (resolved is None or resolved.active_only)
+        ):
             in_scope = self._within(set().union(*reached.values()), concept_filter)
             reached = {concept_id: others & in_scope for concept_id, others in reached.items()}
         return {concept_id: frozenset(others) for concept_id, others in reached.items()}
@@ -379,13 +416,9 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        reached: dict[int, dict[int, AncestryLevels]] = {concept_id: {} for concept_id in starts}
-        with self.session_factory() as session:
-            for batch in self.batches(starts):
-                for origin, other, fewest, most in session.execute(
-                    q_ohdsi_ancestry(batch, direction)
-                ):
-                    reached[origin][other] = AncestryLevels(fewest, most)
+        if concept_filter is not None:
+            _require_scope(concept_filter)
+        reached = self._ohdsi_ancestry(starts, direction)
         if concept_filter is not None:
             in_scope = self._within(
                 {other for found in reached.values() for other in found}, concept_filter
@@ -394,6 +427,21 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
                 concept_id: {other: levels for other, levels in found.items() if other in in_scope}
                 for concept_id, found in reached.items()
             }
+        return reached
+
+    def _ohdsi_ancestry(
+        self, concept_ids: tuple[int, ...], direction: HierarchyDirection
+    ) -> dict[int, dict[int, AncestryLevels]]:
+        """Read the table as :meth:`ohdsi_ancestry` does, for concepts that exist, without a scope."""
+        reached: dict[int, dict[int, AncestryLevels]] = {
+            concept_id: {} for concept_id in concept_ids
+        }
+        with self.session_factory() as session:
+            for batch in self.batches(concept_ids):
+                for origin, other, fewest, most in session.execute(
+                    q_ohdsi_ancestry(batch, direction)
+                ):
+                    reached[origin][other] = AncestryLevels(fewest, most)
         return reached
 
     def standardise(

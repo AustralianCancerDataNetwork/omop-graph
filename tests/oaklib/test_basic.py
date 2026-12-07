@@ -311,7 +311,9 @@ def test_a_concept_ancestor_link_without_an_is_a_edge_is_no_hierarchical_parent(
 
         assert adapter.hierarchical_parents(f"OMOP:{ingredient}") == []
         assert adapter.hierarchical_parents(f"OMOP:{ingredient}", isa_only=True) == []
-        assert list(adapter.ancestors(f"OMOP:{ingredient}", reflexive=False)) == []
+        assert list(adapter.ancestors(f"OMOP:{ingredient}", reflexive=False)) == [
+            f"OMOP:{classification}"
+        ]
         assert adapter.kg.parents(ingredient) == (classification,)
 
 
