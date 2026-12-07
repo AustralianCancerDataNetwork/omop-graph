@@ -17,7 +17,7 @@ While the OMOP CDM is stored in a Relational Database Management System (RDBMS),
 ## Key Features
 
 * **SQLAlchemy Integration:** Efficiently manages database sessions and executes optimized queries against the CDM.
-* **Cached state:** A graph assumes that the vocabulary tables do not change while it lives. It reads the [relationship classification](edges.md) when it is created, and keeps the predicates, vocabularies, valid domains, descendant counts, scope sizes and group statistics after their first use. Create a new graph after loading a vocabulary release.
+* **Cached state:** A graph assumes that the vocabulary tables do not change while it lives. It reads the [relationship classification](edges.md) when it is created, and keeps the predicates, vocabularies, valid domains, descendant counts, scope sizes, concept counts, scope statistics and group statistics after their first use. Create a new graph after loading a vocabulary release.
 * **Semantic Predicates:** Resolves standard OMOP relationship IDs into rich `Predicate` objects that understand hierarchy and directionality, and selects edges with an `EdgeFilter`. See [here for more information](edges.md)
 * **Flexible Search:** Supports exact matches, fuzzy `ILIKE` searches, and full-text search (bag-of-words) across concept names and synonyms. See [documentation for more information](../reasoning/resolvers.md)
 * **Graph Traversal:** Methods to retrieve `edges`, `relationships`, `parents`, `children`, `ancestors`, `descendants`, `roots`, `leaves` and `singletons`, the `Is a` `closure` and `entailed_relationships` described below, and `ohdsi_ancestry`.
@@ -96,7 +96,7 @@ similarity.ancestor_id, similarity.jaccard, similarity.phenodigm
 
 #### Statistics
 
-`concept_counts` counts concepts by vocabulary, domain and deprecation, `relationship_counts` the active relationships by id, and `synonym_counts` the synonyms. `relationship_counts_by` and `synonym_counts_by` count them by vocabulary or domain, and `group_statistics` joins both per group and keeps the result for the life of the graph. The database counts them, and a scope that selects every concept counts the relationship table without joining the concepts. On a full Athena release the counts over every concept are quick, and counting by vocabulary or domain is slow for the first group, since it counts every group together.
+`concept_counts` counts concepts by vocabulary, domain and deprecation, `relationship_counts` the active relationships by id, and `synonym_counts` the synonyms. `relationship_counts_by` and `synonym_counts_by` count them by vocabulary or domain, and `group_statistics` joins both per group. `concept_counts`, `scope_statistics` and `group_statistics` keep their results for the life of the graph, while `relationship_counts` and `synonym_counts` count again on each call. The database counts them, and a scope that selects every concept counts the relationship table without joining the concepts. On a full Athena release the counts over every concept are quick, and counting by vocabulary or domain is slow for the first group, since it counts every group together.
 
 ---
 

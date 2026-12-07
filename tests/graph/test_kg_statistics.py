@@ -13,6 +13,7 @@ from fixtures.cdm_builders import (
     sqlite_cdm,
     synonym,
 )
+from fixtures.helpers import recorded_statements
 from fixtures.hierarchy_cdm import (
     CANCER,
     DISEASE,
@@ -150,8 +151,10 @@ def test_a_single_group_is_read_from_the_counts_of_every_group_when_asked(kg) ->
     scope = ConceptFilter(domains=("Condition",))
     alone = kg.scope_statistics(scope)
 
-    with patch.object(kg, "relationship_counts") as counted:
-        grouped = kg.scope_statistics(scope, by_group=True)
+    with patch.object(
+        fresh := KnowledgeGraph(kg.session_factory), "relationship_counts"
+    ) as counted:
+        grouped = fresh.scope_statistics(scope, by_group=True)
 
     counted.assert_not_called()
     assert grouped == alone
@@ -225,3 +228,39 @@ def test_each_vocabulary_and_each_domain_has_its_own_counts(grouped_kg) -> None:
     assert by_vocabulary["LOINC"].synonyms == SynonymCounts(1, 1)
     assert by_domain["Condition"].synonyms == SynonymCounts(2, 2)
     assert by_domain["Drug"].synonyms == SynonymCounts(3, 3)
+
+
+def test_the_concept_counts_of_a_scope_are_read_once(kg) -> None:
+    fresh = KnowledgeGraph(kg.session_factory)
+    scope = ConceptFilter(require_standard=True)
+    first = fresh.concept_counts(scope)
+
+    with recorded_statements(fresh) as statements:
+        assert fresh.concept_counts(scope) == first
+    assert statements == []
+
+    with recorded_statements(fresh) as statements:
+        fresh.concept_counts(ConceptFilter(require_active=True))
+    assert statements
+
+
+def test_the_statistics_of_a_scope_are_counted_once(kg) -> None:
+    fresh = KnowledgeGraph(kg.session_factory)
+    scope = ConceptFilter(vocabularies=("SNOMED",))
+    first = fresh.scope_statistics(scope)
+
+    with recorded_statements(fresh) as statements:
+        assert fresh.scope_statistics(scope) == first
+        assert fresh.scope_statistics(scope, by_group=True) == first
+    assert statements == []
+
+
+def test_the_distinct_names_of_all_synonyms_are_counted_across_concepts(grouped_kg) -> None:
+    counted = grouped_kg.synonym_counts()
+
+    assert counted == SynonymCounts(5, 3)
+    assert counted == grouped_kg.scope_statistics().synonyms
+    assert (
+        sum(g.synonyms.distinct for g in grouped_kg.group_statistics(Grouping.VOCABULARY).values())
+        == 4
+    )
