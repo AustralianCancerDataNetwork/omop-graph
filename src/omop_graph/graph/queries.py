@@ -188,13 +188,38 @@ def q_concept_views(concept_ids: tuple[int, ...], sort: bool = True) -> Select:
     return stmt
 
 
-def q_shared_concept_codes() -> Select:
-    """Query the vocabulary and code of every code that more than one concept has."""
-    return (
-        select(Concept.vocabulary_id, Concept.concept_code)
-        .group_by(Concept.vocabulary_id, Concept.concept_code)
-        .having(func.count() > 1)
+def q_duplicated_concept_codes(
+    vocabulary_id: str | None = None, concept_codes: Iterable[str] | None = None
+) -> Select:
+    """
+    Query the (vocabulary_id, concept_code) pairs shared by more than one concept_id.
+
+    Parameters
+    ----------
+    vocabulary_id : str | None
+        Only pairs with this vocabulary_id, or None for every vocabulary_id.
+    concept_codes : Iterable[str] | None
+        Only pairs with one of these concept_code values, or None for every concept_code.
+
+    Returns
+    -------
+    Select
+        A statement selecting ``vocabulary_id``, ``concept_code`` and ``valid_count``, the
+        number of valid concept_id values with the pair, and ``valid_id``, the highest valid
+        concept_id, which is the only one when ``valid_count`` is 1.
+    """
+    is_valid = Concept.is_valid_expr()
+    stmt = select(
+        Concept.vocabulary_id,
+        Concept.concept_code,
+        func.sum(case((is_valid, 1), else_=0)).label("valid_count"),
+        func.max(case((is_valid, Concept.concept_id))).label("valid_id"),
     )
+    if vocabulary_id is not None:
+        stmt = stmt.where(Concept.vocabulary_id == vocabulary_id)
+    if concept_codes is not None:
+        stmt = stmt.where(Concept.concept_code.in_(concept_codes))
+    return stmt.group_by(Concept.vocabulary_id, Concept.concept_code).having(func.count() > 1)
 
 
 def q_concepts_by_code(vocabulary_id: str, concept_code: str) -> Select:

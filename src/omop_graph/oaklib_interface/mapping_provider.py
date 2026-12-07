@@ -30,8 +30,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     A mapping is an identity relationship of the concept, or an association classified as a
     mapping, and the concept is always its subject. Both ends are named as their vocabulary
     names them, ``vocabulary_id:concept_code``, as oaklib expects of the terms of two
-    ontologies. A code that several concepts share is named by the ``OMOP`` CURIE of the
-    concept instead. Either form is accepted wherever a concept is given. Exact equivalence,
+    ontologies. When ``vocabulary_id:concept_code`` does not name the ``concept_id`` of the
+    end, it is named ``OMOP:<concept_id>`` instead. Either form is accepted wherever a concept is given. Exact equivalence,
     the relationships OMOP tags as equivalent, is ``skos:exactMatch`` when it is one to one
     and ``skos:closeMatch`` otherwise, since a concept that maps to several, or that shares
     its target, is not equivalent to it alone. Near equivalence, which includes ``Maps to``, is
@@ -132,8 +132,9 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         if source is not None:
             source = self.codec.vocabulary_id(source)
         if curies is None:
-            for edge in self.kg.mappings(None, edge_filter, source):
-                yield self._edge_mapping(edge, predicates)
+            yield from self._edge_mappings(
+                self.kg.mappings(None, edge_filter, source), predicates, every_edge=True
+            )
             concept_filter = (
                 self._population
                 if source is None
@@ -144,8 +145,9 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             return
         requested = as_list(curies)
         ids = self._resolve_concepts(requested)
-        for edge in self.kg.mappings(ids.values(), edge_filter, source):
-            yield self._edge_mapping(edge, predicates)
+        yield from self._edge_mappings(
+            self.kg.mappings(ids.values(), edge_filter, source), predicates
+        )
         yield from self._cross_references(self.kg.concept_views(ids.values(), sort=False), source)
 
     @staticmethod
@@ -155,12 +157,44 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             return SKOS_CLOSE_MATCH
         return predicate
 
-    def _edge_mapping(self, edge: MappingView, predicates: dict[str, PRED_CURIE]) -> Mapping:
-        """Build the mapping of a stored relationship."""
+    def _edge_mappings(
+        self,
+        edges: Iterable[MappingView],
+        predicates: dict[str, PRED_CURIE],
+        every_edge: bool = False,
+    ) -> Iterator[Mapping]:
+        """
+        Build the mapping of each stored relationship.
+
+        The duplicated codes are looked up for the edges of one batch at a time, so the cost
+        follows the edges read. When every edge is read they are found once for all
+        concepts, which is cheaper than a lookup per batch.
+        """
+        scanned = self.kg.duplicated_concept_codes() if every_edge else None
+        for batch in self.kg.batches(edges):
+            duplicated = (
+                scanned
+                if scanned is not None
+                else self.kg.duplicated_concept_codes(pair for edge in batch for pair in edge.codes)
+            )
+            for edge in batch:
+                yield self._edge_mapping(edge, predicates, duplicated)
+
+    def _edge_mapping(
+        self,
+        edge: MappingView,
+        predicates: dict[str, PRED_CURIE],
+        duplicated_codes: dict[tuple[str, str], int | None],
+    ) -> Mapping:
+        """Build the mapping of a stored relationship, see :meth:`OMOPCodec.source_curie`."""
         return self._mapping(
-            self.codec.source_curie(edge.subject_id, edge.subject_source, edge.subject_code),
+            self.codec.source_curie(
+                edge.subject_id, edge.subject_source, edge.subject_code, duplicated_codes
+            ),
             self._match_predicate(predicates[edge.predicate_id], edge.cardinality),
-            self.codec.source_curie(edge.object_id, edge.object_source, edge.object_code),
+            self.codec.source_curie(
+                edge.object_id, edge.object_source, edge.object_code, duplicated_codes
+            ),
             self.codec.vocabulary_curie(edge.subject_source),
             self.codec.vocabulary_curie(edge.object_source),
             subject_label=edge.subject_name,
@@ -209,24 +243,29 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 [concept_id], EdgeFilter(predicate_ids=frozenset({MAPS_TO_RELATIONSHIP_ID}))
             )
         }
-        views = {
+        views_by_id = {
             view.concept_id: view
             for view in self.kg.concept_views((concept_id, *targets), sort=False)
         }
         predicate = self._mapping_predicates[MAPS_TO_RELATIONSHIP_ID]
+        duplicated = self.kg.duplicated_concept_codes(
+            (view.vocabulary_id, view.concept_code) for view in views_by_id.values()
+        )
+        subject = views_by_id[concept_id]
         for other in targets:
+            target = views_by_id[other]
             yield self._mapping(
                 self.codec.source_curie(
-                    concept_id, views[concept_id].vocabulary_id, views[concept_id].concept_code
+                    concept_id, subject.vocabulary_id, subject.concept_code, duplicated
                 ),
                 self._match_predicate(predicate, cardinalities[other]),
                 self.codec.source_curie(
-                    other, views[other].vocabulary_id, views[other].concept_code
+                    other, target.vocabulary_id, target.concept_code, duplicated
                 ),
-                self.codec.vocabulary_curie(views[concept_id].vocabulary_id),
-                self.codec.vocabulary_curie(views[other].vocabulary_id),
-                subject_label=views[concept_id].concept_name,
-                object_label=views[other].concept_name,
+                self.codec.vocabulary_curie(subject.vocabulary_id),
+                self.codec.vocabulary_curie(target.vocabulary_id),
+                subject_label=subject.concept_name,
+                object_label=target.concept_name,
                 mapping_cardinality=cardinalities[other].value,
             )
 

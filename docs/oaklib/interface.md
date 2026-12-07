@@ -137,7 +137,14 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 
 * The interface has no method for close matches, and `Maps to` is a close match, so `exact` does not return the standard concept of a source code. Use `sssom_mappings` or `get_transitive_mappings_by_curie` for that.
 * `broader` replaces a parent outside the adapter's `concept_filter` by its own parents, as `hierarchical_parents` does, and `narrower` replaces a child outside it by its own children, so `narrower` is the inverse of `broader`.
-* `exact` and `related` give the vocabulary code of the other end, such as `LOINC:C318`, or `OMOP:` and the concept id when more than one concept uses the code. `broader`, `narrower` and `concepts` give `OMOP:` and the concept id.
+* `exact` and `related` name the other end in one of two ways:
+  * `vocabulary_id:concept_code` (e.g. `LOINC:C318`), when it names the `concept_id` of the other end. It does so in two cases:
+    * The other end is the only `concept_id` with that `vocabulary_id` and `concept_code`.
+    * The other end is the only valid `concept_id` with that `vocabulary_id` and `concept_code`.
+  * `OMOP:<concept_id>`, when `vocabulary_id:concept_code` would not name the `concept_id` of the other end. This happens in two cases:
+    * No `concept_id` with that `vocabulary_id` and `concept_code` is valid, or several are.
+    * The other end is retired and another `concept_id` with them is valid.
+* `broader`, `narrower` and `concepts` always give `OMOP:<concept_id>`.
 * `Is a` is the closest relationship to `skos:broader` in OMOP, but it is a subclass relationship, which `skos:broader` does not require.
 
 ### Similarity and embeddings

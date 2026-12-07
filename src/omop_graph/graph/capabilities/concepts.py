@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy.exc import NoResultFound
@@ -15,8 +16,8 @@ from ..queries import (
     q_concept_view,
     q_concept_views,
     q_concepts_by_code,
+    q_duplicated_concept_codes,
     q_entities,
-    q_shared_concept_codes,
 )
 from ._core import GraphCore
 
@@ -133,23 +134,54 @@ class ConceptsMixin(GraphCore):
                 )
             )
 
-    def shared_concept_codes(self) -> frozenset[tuple[str, str]]:
+    def duplicated_concept_codes(
+        self, codes: Iterable[tuple[str, str]] | None = None
+    ) -> dict[tuple[str, str], int | None]:
         """
-        Find the codes that more than one concept has within a vocabulary.
+        Find the (vocabulary_id, concept_code) pairs shared by more than one concept_id.
 
-        OMOP does not keep a code unique within its vocabulary. This reads every concept
-        once, which takes several seconds on a full Athena release.
+        concept_id is the OMOP CDM identifier. concept_code is the identifier the
+        vocabulary itself uses. The OMOP CDM does not keep concept_code unique within a
+        vocabulary_id.
+
+        For each pair, it finds the valid concept_id it points to. If no valid, or several valid
+        concept_id exist, the pair identifies no single concept_id.
+
+        Parameters
+        ----------
+        codes : Iterable[tuple[str, str]] | None
+            The (vocabulary_id, concept_code) pairs to check, or None to check all pairs.
+            If not provided, all concept_ids have to be read once.
 
         Returns
         -------
-        frozenset[tuple[str, str]]
-            The ``(vocabulary_id, concept_code)`` pairs shared by several concepts, valid or not.
+        dict[tuple[str, str], int | None]
+            One key for each (vocabulary_id, concept_code) pair shared by more than one
+            concept_id. The value is the valid concept_id the pair points to, or None if no
+            concept_id with the pair is valid, or several are.
         """
         with self.session_factory() as session:
-            return frozenset(
-                (row.vocabulary_id, row.concept_code)
-                for row in session.execute(q_shared_concept_codes())
+            if codes is None:
+                return self._resolved_codes(session.execute(q_duplicated_concept_codes()))
+            by_vocabulary: dict[str, dict[str, None]] = {}
+            for vocabulary_id, concept_code in codes:
+                by_vocabulary.setdefault(vocabulary_id, {})[concept_code] = None
+            return self._resolved_codes(
+                row
+                for vocabulary_id, concept_codes in by_vocabulary.items()
+                for batch in self.batches(concept_codes)
+                for row in session.execute(q_duplicated_concept_codes(vocabulary_id, batch))
             )
+
+    @staticmethod
+    def _resolved_codes(rows: Iterable[Any]) -> dict[tuple[str, str], int | None]:
+        """The valid concept_id of each pair, None unless exactly one concept_id with it is valid."""
+        return {
+            (row.vocabulary_id, row.concept_code): int(row.valid_id)
+            if row.valid_count == 1
+            else None
+            for row in rows
+        }
 
     def concepts_by_code(self, vocabulary_id: str, concept_code: str) -> dict[int, bool]:
         """
