@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fixtures.hierarchy_cdm import (
+    COHORT,
+    DISEASE,
+    LUNG_CANCER,
+    OUTER_ROOT,
+    SOURCE,
+    hierarchy_cdm,
+)
+from omop_alchemy.cdm.query import ConceptFilter
+
+from omop_graph.extensions.omop_alchemy import HierarchyDirection
+from omop_graph.graph.capabilities.concepts import UnknownConceptError
+from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.nodes import AncestryLevels
+
+
+@pytest.fixture(scope="module")
+def kg() -> Iterator[KnowledgeGraph]:
+    with hierarchy_cdm() as sessions:
+        yield KnowledgeGraph(sessions)
+
+
+def test_the_ancestors_are_read_from_the_table_with_their_levels(kg) -> None:
+    assert kg.ohdsi_ancestry([LUNG_CANCER])[LUNG_CANCER] == {
+        DISEASE: AncestryLevels(1, 1),
+        COHORT: AncestryLevels(1, 1),
+        OUTER_ROOT: AncestryLevels(3, 4),
+    }
+
+
+def test_the_descendants_are_read_from_the_table(kg) -> None:
+    assert kg.ohdsi_ancestry([DISEASE], HierarchyDirection.DOWN)[DISEASE] == {
+        LUNG_CANCER: AncestryLevels(1, 1)
+    }
+
+
+def test_a_concept_never_reaches_itself(kg) -> None:
+    assert LUNG_CANCER not in kg.ohdsi_ancestry([LUNG_CANCER])[LUNG_CANCER]
+
+
+def test_a_concept_without_rows_reaches_nothing(kg) -> None:
+    assert kg.ohdsi_ancestry([SOURCE])[SOURCE] == {}
+
+
+def test_a_scope_reports_only_the_concepts_it_selects(kg) -> None:
+    scope = ConceptFilter(concept_ids=(DISEASE, OUTER_ROOT))
+
+    assert set(kg.ohdsi_ancestry([LUNG_CANCER], concept_filter=scope)[LUNG_CANCER]) == {
+        DISEASE,
+        OUTER_ROOT,
+    }
+
+
+def test_an_unknown_concept_is_refused(kg) -> None:
+    with pytest.raises(UnknownConceptError):
+        kg.ohdsi_ancestry([999999])
