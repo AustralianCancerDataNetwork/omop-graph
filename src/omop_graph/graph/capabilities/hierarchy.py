@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
+from typing import Literal
 
 from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy import Row
@@ -102,52 +103,90 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         if not isa_only:
             with self.session_factory() as session:
                 return tuple(session.execute(q_parents(concept_id)).scalars())
-        parents = self._isa_parents(concept_id)
         if concept_filter is None:
-            return parents
+            return self._isa_neighbours(concept_id, "out")
+        return self._reported_neighbours(concept_id, "out", concept_filter)
+
+    def _isa_neighbours(self, concept_id: int, direction: Literal["in", "out"]) -> tuple[int, ...]:
+        """
+        The ends of the active ``Is a`` edges of an active concept that lead to an active concept.
+
+        ``out`` gives the parents and ``in`` the children.
+        """
+        edges = self.edges(concept_id, direction=direction, edge_filter=IS_A_FILTER)
+        ends = tuple(edge.object_id if direction == "out" else edge.subject_id for edge in edges)
+        active = self._within({concept_id, *ends}, ACTIVE_CONCEPTS)
+        return tuple(end for end in ends if concept_id in active and end in active)
+
+    def _reported_neighbours(
+        self, concept_id: int, direction: Literal["in", "out"], concept_filter: ConceptFilter
+    ) -> tuple[int, ...]:
+        """
+        The ``Is a`` neighbours of a concept that concept_filter selects.
+
+        A neighbour it excludes is replaced by its own neighbours in the same direction,
+        repeatedly, so that going on step by step reaches what :meth:`closure` reports with
+        the same scope. The parents and the children are each other's inverse.
+        """
+        neighbours = self._isa_neighbours(concept_id, direction)
         reported: dict[int, None] = {}
         seen = {concept_id}
-        while parents:
-            seen.update(parents)
-            in_scope = self._within(parents, concept_filter)
-            reported.update(dict.fromkeys(parent for parent in parents if parent in in_scope))
-            parents = tuple(
+        while neighbours:
+            seen.update(neighbours)
+            in_scope = self._within(neighbours, concept_filter)
+            reported.update(dict.fromkeys(n for n in neighbours if n in in_scope))
+            neighbours = tuple(
                 dict.fromkeys(
-                    grandparent
-                    for parent in parents
-                    if parent not in in_scope
-                    for grandparent in self._isa_parents(parent)
-                    if grandparent not in seen
+                    further
+                    for neighbour in neighbours
+                    if neighbour not in in_scope
+                    for further in self._isa_neighbours(neighbour, direction)
+                    if further not in seen
                 )
             )
         return tuple(reported)
 
-    def _isa_parents(self, concept_id: int) -> tuple[int, ...]:
-        """The targets of the active ``Is a`` edges of an active concept that end at an active concept."""
-        parents = tuple(
-            edge.object_id
-            for edge in self.edges(concept_id, direction="out", edge_filter=IS_A_FILTER)
-        )
-        active = self._within({concept_id, *parents}, ACTIVE_CONCEPTS)
-        return tuple(parent for parent in parents if concept_id in active and parent in active)
-
-    def children(self, concept_id) -> tuple[int, ...]:
+    def children(
+        self,
+        concept_id: int,
+        isa_only: bool = False,
+        concept_filter: ConceptFilter | None = None,
+    ) -> tuple[int, ...]:
         """
-        Retrieve children Concept IDs of concept using Concept_Ancestor table.
+        Retrieve the child concept ids of a concept.
 
         Parameters
         ----------
         concept_id : int
             The concept.
+        isa_only : bool
+            If True, the children are the sources of the active ``Is a`` edges that end at
+            the concept, none if it is not active, as in :meth:`closure`. Otherwise they
+            are its level 1 descendants in the ``concept_ancestor`` table, which hold
+            classification and cohort ancestry besides ``Is a``.
+        concept_filter : ConceptFilter, optional
+            Only with isa_only. Report only the concepts it selects. A child it excludes
+            is replaced by its own children, repeatedly, as :meth:`parents` does. It is a
+            scope, so it must not set ``limit``.
 
         Returns
         -------
         tuple[int, ...]
             The child concept ids.
+
+        Raises
+        ------
+        ValueError
+            If concept_filter is given without isa_only.
         """
-        with self.session_factory() as session:
-            children = tuple(session.execute(q_children(concept_id)).scalars())
-        return children
+        if concept_filter is not None and not isa_only:
+            raise ValueError("A concept_filter applies to the Is a children only, set isa_only.")
+        if not isa_only:
+            with self.session_factory() as session:
+                return tuple(session.execute(q_children(concept_id)).scalars())
+        if concept_filter is None:
+            return self._isa_neighbours(concept_id, "in")
+        return self._reported_neighbours(concept_id, "in", concept_filter)
 
     def ancestors(self, concept_id: int, isa_only: bool = False) -> tuple[int, ...]:
         """

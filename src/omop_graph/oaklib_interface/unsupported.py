@@ -22,9 +22,6 @@ _NO_ASSOCIATIONS = "Associations would be clinical table content, which is a dif
 NOT_CLAIMED: dict[str, str] = {
     "MetadataInterface": "OMOP has no definitions, contributors or creators, and no annotated statements, "
     "so every method would be empty.",
-    "SkosInterface": "It fits OMOP, with Is a as broader and narrower and the mappings as exact and "
-    "related, but nothing in oaklib uses it and the methods already exist as "
-    "hierarchical_parents, descendants and sssom_mappings.",
     "ValidatorInterface": "Its OBO lint checks have no OMOP meaning.",
     "OwlInterface": "OMOP has no axioms and no OWL reasoner.",
     "RdfInterface": "OMOP has no triple store.",

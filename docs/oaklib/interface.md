@@ -13,7 +13,7 @@ The adapter implements the oaklib interfaces below and raises `OMOPUnsupportedEr
 
 {{ oaklib_compliance() }}
 
-A method of an interface that is not implemented, such as `dump`, raises `OMOPUnsupportedError` with the reason of its interface. Each of them could be added as a feature later, and `DumperInterface` and `SkosInterface` are the two with a use.
+A method of an interface that is not implemented, such as `dump`, raises `OMOPUnsupportedError` with the reason of its interface. Each of them could be added as a feature later, and `DumperInterface` is the one with a use.
 
 ---
 
@@ -33,6 +33,7 @@ The primary adapter class that inherits from multiple OAK interfaces:
 * **`SearchInterface`**: Term-based searching across labels, synonyms and identifiers, see [Searching and Traversal](#searching-and-traversal).
 * **`SemanticSimilarityInterface`**: Common ancestors, information content and pairwise similarity from the `Is a` hierarchy, see [Similarity and embeddings](#similarity-and-embeddings).
 * **`EmbeddingProviderInterface`**: The closure models, and the stored `omop-emb` model when the graph has an embedding configuration.
+* **`SkosInterface`**: The concepts as a SKOS vocabulary, see [SKOS](#skos).
 * **`SubsetterInterface`**: `gap_fill_relationships` and `extract_gap_filled_graph` over the entailed relationships.
 * **`SummaryStatisticsInterface`**: Counts of concepts, edges and synonyms, see [Summary statistics](#summary-statistics).
 * **`TextAnnotatorInterface`**: Grounds raw text to OMOP Concept IDs with the [grounding pipeline](../reasoning/grounding.md), see [Text Annotation](#text-annotation-grounding).
@@ -120,6 +121,14 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 * The cross-reference is a mapping only, so it is not in `entity_alias_map`. It can be looked up from the concept or from `vocabulary_id:concept_code`.
 * Mappings are not limited to the adapter's `concept_filter`.
 * `get_transitive_mappings_by_curie` follows `Maps to` from a non-standard concept to the standard concepts it maps to, as `skos:closeMatch`, and a standard concept has none. OMOP maps many concepts to one and stores each mapping in both directions, so following them both ways would join every concept that shares a target, and the result would be most of a vocabulary. `get_mapping_clusters` is unsupported since it would load about 20 million mappings.
+
+### SKOS
+`broader` and `narrower` are the `Is a` parents and children, and `exact` and `related` are the targets of the `skos:exactMatch` and `skos:relatedMatch` mappings of [Mappings](#mappings). `concepts` lists the entities of the adapter.
+
+* The interface has no method for close matches, and `Maps to` is a close match, so `exact` does not return the standard concept of a source code. Use `sssom_mappings` or `get_transitive_mappings_by_curie` for that.
+* `broader` replaces a parent outside the adapter's `concept_filter` by its own parents, as `hierarchical_parents` does, and `narrower` replaces a child outside it by its own children, so `narrower` is the inverse of `broader`.
+* `exact` and `related` give the vocabulary code of the other end, such as `LOINC:C318`, or `OMOP:` and the concept id when more than one concept uses the code. `broader`, `narrower` and `concepts` give `OMOP:` and the concept id.
+* `Is a` is the closest relationship to `skos:broader` in OMOP, but it is a subclass relationship, which `skos:broader` does not require.
 
 ### Similarity and embeddings
 The similarity methods wrap [the graph's](../graph/kg.md#structural-similarity), and follow `rdfs:subClassOf` only, so a `predicates` argument must be empty or name it. Information content is computed from the hierarchy, so scores cannot be loaded or set.
