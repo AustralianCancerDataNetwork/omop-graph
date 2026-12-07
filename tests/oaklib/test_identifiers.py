@@ -322,9 +322,12 @@ def test_only_the_asked_codes_that_several_concepts_have_are_duplicated(
 ) -> None:
     asked = [("DRG", "014"), ("DRG", "015"), ("SNOMED", "014"), ("A B", "1"), ("DRG", "nope")]
 
-    assert adapter.kg.duplicated_concept_codes(asked) == {("DRG", "014"), ("DRG", "015")}
-    assert adapter.kg.duplicated_concept_codes([("DRG", "016")]) == {("DRG", "016")}
-    assert adapter.kg.duplicated_concept_codes([("DRG", "016")] * 3) == {("DRG", "016")}
+    assert adapter.kg.duplicated_concept_codes(asked) == {
+        ("DRG", "014"): VALID_DUPLICATE,
+        ("DRG", "015"): None,
+    }
+    assert adapter.kg.duplicated_concept_codes([("DRG", "016")]) == {("DRG", "016"): None}
+    assert adapter.kg.duplicated_concept_codes([("DRG", "016")] * 3) == {("DRG", "016"): None}
 
 
 def test_no_codes_are_duplicated_and_no_query_runs_when_none_are_asked(
@@ -339,7 +342,7 @@ def test_no_codes_are_duplicated_and_no_query_runs_when_none_are_asked(
 
     event.listen(engine, "before_cursor_execute", record)
     try:
-        assert adapter.kg.duplicated_concept_codes([]) == frozenset()
+        assert adapter.kg.duplicated_concept_codes([]) == {}
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
@@ -352,7 +355,7 @@ def test_duplicated_codes_are_found_when_they_are_looked_up_in_batches(
     monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", 2)
     asked = [("DRG", code) for code in ("014", "015", "016", "nope", "none")]
 
-    assert adapter.kg.duplicated_concept_codes(asked) == {
+    assert adapter.kg.duplicated_concept_codes(asked).keys() == {
         ("DRG", "014"),
         ("DRG", "015"),
         ("DRG", "016"),
@@ -363,7 +366,22 @@ def test_every_duplicated_code_is_found_when_no_codes_are_asked(
     adapter: OMOPAlchemyImplementation,
 ) -> None:
     assert adapter.kg.duplicated_concept_codes() == {
-        ("DRG", "014"),
-        ("DRG", "015"),
-        ("DRG", "016"),
+        ("DRG", "014"): VALID_DUPLICATE,
+        ("DRG", "015"): None,
+        ("DRG", "016"): None,
     }
+
+
+def test_a_duplicated_code_names_only_the_concept_it_resolves_to(
+    adapter: OMOPAlchemyImplementation,
+) -> None:
+    duplicated = adapter.kg.duplicated_concept_codes()
+
+    def name(concept_id: int, code: str) -> str:
+        return adapter.codec.source_curie(concept_id, "DRG", code, duplicated)
+
+    assert name(VALID_DUPLICATE, "014") == "DRG:014"
+    assert name(RETIRED_DUPLICATE, "014") == curie(RETIRED_DUPLICATE)
+    assert name(AMBIGUOUS_ONE, "015") == curie(AMBIGUOUS_ONE)
+    assert name(MIXED_VALID_ONE, "016") == curie(MIXED_VALID_ONE)
+    assert adapter.codec.resolve_concept(name(VALID_DUPLICATE, "014")) == VALID_DUPLICATE

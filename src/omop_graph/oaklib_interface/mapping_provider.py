@@ -30,8 +30,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     A mapping is an identity relationship of the concept, or an association classified as a
     mapping, and the concept is always its subject. Both ends are named as their vocabulary
     names them, ``vocabulary_id:concept_code``, as oaklib expects of the terms of two
-    ontologies. A duplicated code is named by the ``OMOP`` CURIE of the
-    concept instead. Either form is accepted wherever a concept is given. Exact equivalence,
+    ontologies. When ``vocabulary_id:concept_code`` does not name the ``concept_id`` of the
+    end, it is named ``OMOP:<concept_id>`` instead. Either form is accepted wherever a concept is given. Exact equivalence,
     the relationships OMOP tags as equivalent, is ``skos:exactMatch`` when it is one to one
     and ``skos:closeMatch`` otherwise, since a concept that maps to several, or that shares
     its target, is not equivalent to it alone. Near equivalence, which includes ``Maps to``, is
@@ -184,7 +184,7 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         self,
         edge: MappingView,
         predicates: dict[str, PRED_CURIE],
-        duplicated_codes: frozenset[tuple[str, str]],
+        duplicated_codes: dict[tuple[str, str], int | None],
     ) -> Mapping:
         """Build the mapping of a stored relationship, see :meth:`OMOPCodec.source_curie`."""
         return self._mapping(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from functools import cached_property
 from typing import ClassVar
@@ -137,28 +137,29 @@ class OMOPCodec:
         concept_id: int,
         vocabulary_id: str,
         concept_code: str,
-        duplicated_codes: frozenset[tuple[str, str]],
+        duplicated_codes: Mapping[tuple[str, str], int | None],
     ) -> CURIE:
         """
-        Name a concept as its vocabulary does, for example ``SNOMED:254637007``.
+        Name a concept_id as its vocabulary does, for example ``SNOMED:254637007``.
 
-        The name is :meth:`code_curie` when exactly one concept has the code in its
-        vocabulary and the prefix names one vocabulary, so :meth:`resolve_concept` gives
-        the concept back. Otherwise it is the ``OMOP`` CURIE of the concept, which is
-        always unambiguous.
+        The name is :meth:`code_curie` when the prefix names one vocabulary_id and
+        :meth:`resolve_concept` gives the concept_id back. That holds when the concept_id
+        is the only one with its vocabulary_id and concept_code, or the only valid one.
+        Otherwise it is the ``OMOP`` CURIE of the concept_id, which is always unambiguous.
 
         Parameters
         ----------
         concept_id : int
-            The OMOP concept id.
+            The OMOP CDM identifier of the concept.
         vocabulary_id : str
-            The vocabulary of the concept.
+            The vocabulary_id of the concept.
         concept_code : str
-            The code of the concept in its vocabulary.
-        duplicated_codes : frozenset[tuple[str, str]]
-            The ``(vocabulary_id, concept_code)`` pairs that more than one OMOP concept uses, see
-            :meth:`omop_graph.graph.kg.KnowledgeGraph.duplicated_concept_codes`. It must cover
-            this concept's pair.
+            The identifier the vocabulary itself uses for the concept.
+        duplicated_codes : Mapping[tuple[str, str], int | None]
+            The ``(vocabulary_id, concept_code)`` pairs shared by more than one concept_id,
+            each with the valid concept_id it points to, see
+            :meth:`omop_graph.graph.kg.KnowledgeGraph.duplicated_concept_codes`. It must
+            cover the pair of this concept_id.
 
         Returns
         -------
@@ -166,7 +167,7 @@ class OMOPCodec:
             The vocabulary CURIE, or the ``OMOP`` CURIE when that would be ambiguous.
         """
         prefix = self.vocabulary_prefix(vocabulary_id)
-        if (vocabulary_id, concept_code) in duplicated_codes or (
+        if duplicated_codes.get((vocabulary_id, concept_code), concept_id) != concept_id or (
             len(self._vocabulary_ids_by_prefix.get(prefix, ())) != 1
         ):
             return self.concept_curie(concept_id)
