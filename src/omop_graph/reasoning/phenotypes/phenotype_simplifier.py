@@ -1,9 +1,12 @@
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import ClosureMode
+from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode
+from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, left_out
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -26,9 +29,22 @@ def find_common_parents(
     """
     Find the parents that cover several seeds and how well each one fits them.
 
-    A parent is a standard concept above the seeds in ``concept_ancestor``. The concepts
-    below a parent in ``concept_ancestor`` are its descendants, and those that are neither
-    a seed nor below one pollute it.
+    Notes
+    -----
+    - This function is defined on standard concepts and takes no scope.
+    - A parent is a concept above a seed in ``concept_ancestor``, which holds standard
+    and classification concepts only
+        - A parent in a source vocabulary, such as an ICD10CM code, is never returned.
+        - A parent that is not active is never returned.
+    - A seed that is not standard has no ancestors there
+        - We convert the non-standard seed to the standard concepts it maps to
+        - A non-standard seed that maps to none has no parents.
+    - The descendants of a parent are all concepts below it
+        - They are read from ``concept_ancestor`` when the parent is standard
+    - The pollution of a parent counts the descendants that the seeds do not account for
+        - A descendant is accounted for if it is a seed or is below a seed
+        - Any other descendant would be added by the parent without being asked for
+    - The purity of a parent is its coverage divided by its coverage plus its pollution
 
     Parameters
     ----------
@@ -39,7 +55,8 @@ def find_common_parents(
     min_coverage : int
         Keep the parents that cover at least this many seeds.
     max_up_depth : int, optional
-        How many levels above the seeds to look. Unlimited when not given.
+        How many levels above the seeds to look, by the fewest levels of separation.
+        Unlimited when not given.
 
     Returns
     -------
@@ -52,48 +69,43 @@ def find_common_parents(
         If a seed does not exist.
     """
     seed_set = set(seeds)
-    standard_seeds = {
-        standard_id for targets in kg.standardise(seed_set).values() for standard_id in targets
-    }
+    stands_in = kg.standardise(seed_set)
+    standard_seeds = {standard_id for targets in stands_in.values() for standard_id in targets}
+    if unmapped := [seed for seed, targets in stands_in.items() if not targets]:
+        logger.debug(
+            "These seeds map to no standard concept, so they have no parents: %s.",
+            left_out(unmapped),
+        )
+    if max_up_depth == 0:
+        return {}
+    ancestry = kg.ohdsi_ancestry(
+        standard_seeds, concept_filter=ACTIVE_CONCEPTS, max_levels=max_up_depth
+    )
     candidates: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
     chosen = seed_set | standard_seeds
-    # frontier items: (current_concept, originating_seed, depth)
-    frontier: list[tuple[int, int, int]] = [(s, s, 0) for s in seeds]
-    visited: set[tuple[int, int]] = set()
-
-    while frontier:
-        current, origin, depth = frontier.pop(0)
-
-        if (current, origin) in visited:
-            continue
-        visited.add((current, origin))
-
-        if max_up_depth is not None and depth >= max_up_depth:
-            continue
-
-        for parent in kg.parents(current):
-            # record evidence
-            candidates[parent].found.add(origin)
-            candidates[parent].descendants.add(origin)
-            candidates[parent].max_depth = max(candidates[parent].max_depth, depth + 1)
-
-            frontier.append((parent, origin, depth + 1))
+    for seed, targets in stands_in.items():
+        for target in targets:
+            for parent, levels in ancestry[target].items():
+                candidates[parent].found.add(seed)
+                candidates[parent].descendants.add(seed)
+                candidates[parent].max_depth = max(candidates[parent].max_depth, levels.min_levels)
 
     standard_map = kg.standardise(candidates.keys())
 
-    final: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
+    merged: defaultdict[int, ParentStatistics] = defaultdict(ParentStatistics)
     for parent, stats in candidates.items():
         for std_parent in standard_map[parent] or (parent,):
-            final[std_parent].descendants |= stats.descendants
-            final[std_parent].found |= stats.found
-            final[std_parent].max_depth = max(final[std_parent].max_depth, stats.max_depth)
+            merged[std_parent].descendants |= stats.descendants
+            merged[std_parent].found |= stats.found
+            merged[std_parent].max_depth = max(merged[std_parent].max_depth, stats.max_depth)
 
-    for stats in final.values():
+    for stats in merged.values():
         stats.coverage = len(stats.descendants)
+    final = {parent: stats for parent, stats in merged.items() if stats.coverage >= min_coverage}
 
-    below_parents = kg.closure(final, HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO)
+    below_parents = kg.closure(final, SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO)
     covered_by_seeds = chosen | set().union(
-        *kg.closure(chosen, HierarchyDirection.DOWN, closure_mode=ClosureMode.AUTO).values()
+        *kg.closure(chosen, SUBSUMES_FILTER, closure_mode=ClosureMode.AUTO).values()
     )
     for parent, stats in final.items():
         all_desc = below_parents[parent]
@@ -103,7 +115,7 @@ def find_common_parents(
         stats.purity = stats.coverage / denom if denom else 0.0
         stats.completeness = stats.coverage / max(len(seeds), 1)
 
-    return {parent: stats for parent, stats in final.items() if stats.coverage >= min_coverage}
+    return final
 
 
 def greedy_parent_cover(

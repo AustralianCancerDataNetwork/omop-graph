@@ -63,6 +63,7 @@ VOCAB_TABLES = tuple(table_of(model) for model in (Domain, Vocabulary, Concept_C
 
 # The oaklib CURIEs of the relationships the oaklib tests use.
 SITE = "OMOP_REL:Has%20finding%20site"
+SITE_OF = "OMOP_REL:Finding%20site%20of"
 MAPS_TO = "OMOP_REL:Maps%20to"
 MAPPED_FROM = "OMOP_REL:Mapped%20from"
 SUBSUMES = "OMOP_REL:Subsumes"

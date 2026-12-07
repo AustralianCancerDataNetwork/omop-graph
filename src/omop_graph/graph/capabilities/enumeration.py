@@ -59,7 +59,7 @@ class EnumerationMixin(EdgesMixin):
         """
         Yield root concepts (no parents) among those selected by concept_filter.
 
-        Without edge_filter the parents are the closure's level 1 ancestors. With it, a
+        Without edge_filter the parents are the closure's ancestors within one level. With it, a
         parent is the target of an outgoing edge it selects. With limit, the lowest ids are
         yielded.
 
@@ -88,7 +88,7 @@ class EnumerationMixin(EdgesMixin):
         """
         Yield leaf concepts (no children) among those selected by concept_filter.
 
-        Without edge_filter the children are the closure's level 1 descendants. With it,
+        Without edge_filter the children are the closure's descendants within one level. With it,
         a child is the source of an incoming edge it selects.
 
         Parameters

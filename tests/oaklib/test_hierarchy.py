@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 import pytest
-from fixtures.helpers import MAPPED_FROM, MAPS_TO, SITE, SUBSUMES, curie
+from fixtures.helpers import MAPPED_FROM, MAPS_TO, SITE, SITE_OF, SUBSUMES, curie
 from fixtures.hierarchy_cdm import (
     CANCER,
     COHORT,
@@ -26,11 +27,10 @@ from fixtures.hierarchy_cdm import (
     hierarchy_cdm,
 )
 from oaklib.datamodels.vocabulary import IS_A
+from oaklib.interfaces.obograph_interface import GraphTraversalMethod
 
-from omop_graph.extensions.relationship_classification import (
-    HierarchyDirection,
-)
 from omop_graph.graph.kg import KnowledgeGraph
+from omop_graph.graph.model.edges import SUBSUMES_FILTER
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
 
@@ -54,7 +54,7 @@ def test_closure_reports_only_concepts_in_scope_but_walks_through_the_rest(adapt
 
 
 def test_closure_down_and_cycles_never_reach_the_start(adapter) -> None:
-    assert adapter.kg.closure([DISEASE], HierarchyDirection.DOWN)[DISEASE] == {
+    assert adapter.kg.closure([DISEASE], SUBSUMES_FILTER)[DISEASE] == {
         CANCER,
         SMOKING_RELATED,
         LUNG_CANCER,
@@ -127,7 +127,8 @@ def test_entailed_between(adapter) -> None:
 
 def test_by_curie_variants_delegate(adapter) -> None:
     assert set(adapter.entailed_outgoing_relationships_by_curie(curie(LUNG))) == {
-        (IS_A, curie(THORAX_ORGAN))
+        (IS_A, curie(THORAX_ORGAN)),
+        (SITE_OF, curie(LUNG_CANCER)),
     }
     assert set(adapter.entailed_incoming_relationships_by_curie(curie(LUNG))) == {
         (SITE, curie(LUNG_CANCER)),
@@ -145,29 +146,23 @@ def test_a_mapping_is_not_generalised_up_the_hierarchy(adapter) -> None:
 
 
 def test_a_relationship_that_does_not_generalise_is_stored_edges_only(adapter) -> None:
-    assert (
-        set(adapter.entailed_outgoing_relationships(curie(LUNG), ["OMOP_REL:Finding%20site%20of"]))
-        == set()
-    )
+    assert set(adapter.entailed_outgoing_relationships(curie(LUNG), [SITE_OF])) == {
+        (SITE_OF, curie(LUNG_CANCER))
+    }
 
 
 def test_a_named_down_relationship_is_stored_edges_only(adapter) -> None:
-    stored = {
-        (curie(DISEASE), SUBSUMES, curie(CANCER)),
-        (curie(CANCER), SUBSUMES, curie(LUNG_CANCER)),
-    }
+    asked = set(adapter.relationships(predicates=[SUBSUMES], include_entailed=True))
 
-    assert set(adapter.relationships(predicates=[SUBSUMES], include_entailed=True)) == stored
-    assert (
-        set(
-            adapter.relationships(
-                subjects=[curie(DISEASE), curie(CANCER)],
-                predicates=[SUBSUMES],
-                include_entailed=True,
-            )
+    assert (curie(DISEASE), SUBSUMES, curie(CANCER)) in asked
+    assert (curie(CANCER), SUBSUMES, curie(LUNG_CANCER)) in asked
+    assert (curie(DISEASE), SUBSUMES, curie(LUNG_CANCER)) not in asked
+    assert {
+        subject
+        for subject, _, _ in adapter.relationships(
+            subjects=[curie(DISEASE), curie(CANCER)], predicates=[SUBSUMES], include_entailed=True
         )
-        == stored
-    )
+    } == {curie(DISEASE), curie(CANCER)}
 
 
 def test_relationships_with_include_entailed_inverts(adapter) -> None:
@@ -236,8 +231,6 @@ def test_a_second_predicate_switches_the_ancestors_from_the_table_to_a_walk(adap
 
 
 def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter) -> None:
-    from oaklib.interfaces.obograph_interface import GraphTraversalMethod
-
     entailed = set(
         adapter.ancestors(curie(LUNG_CANCER), [IS_A], method=GraphTraversalMethod.ENTAILMENT)
     )
@@ -433,3 +426,56 @@ def test_climbing_the_parents_reaches_the_ancestors(adapter) -> None:
 
 def test_a_parent_outside_the_adapters_scope_is_replaced_by_its_own_parents(adapter) -> None:
     assert set(adapter.hierarchical_parents(curie(CANCER))) == {curie(DISEASE), curie(OUTER_ROOT)}
+
+
+def test_an_empty_predicate_list_follows_nothing_and_none_follows_is_a(adapter) -> None:
+    assert list(adapter.ancestors(curie(LUNG_CANCER), [], reflexive=False)) == []
+    assert list(adapter.descendants(curie(DISEASE), [], reflexive=False)) == []
+    assert set(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False)) == set(
+        adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False)
+    )
+    assert list(adapter.ancestors(curie(LUNG_CANCER), None, reflexive=False))
+
+
+def test_a_predicate_that_leads_the_wrong_way_is_refused_with_the_one_to_pass(adapter) -> None:
+    with pytest.raises(ValueError, match="ancestors was given .*Subsumes.*children.*subClassOf"):
+        list(adapter.ancestors(curie(CANCER), [SUBSUMES]))
+    with pytest.raises(ValueError, match="descendants was given .*Subsumes.*parents.*subClassOf"):
+        list(adapter.descendants(curie(CANCER), [SUBSUMES]))
+
+
+def test_the_graphs_and_the_entailed_walks_refuse_it_too(adapter) -> None:
+    with pytest.raises(ValueError, match="Subsumes"):
+        adapter.ancestor_graph([curie(CANCER)], [SUBSUMES])
+    with pytest.raises(ValueError, match="Subsumes"):
+        adapter.descendant_graph([curie(CANCER)], [SUBSUMES])
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.ancestors(curie(CANCER), [SUBSUMES], method=GraphTraversalMethod.ENTAILMENT))
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.descendants(curie(CANCER), [SUBSUMES], method=GraphTraversalMethod.ENTAILMENT))
+
+
+def test_one_predicate_of_a_list_that_leads_the_wrong_way_refuses_the_call(adapter) -> None:
+    with pytest.raises(ValueError, match="Subsumes"):
+        list(adapter.ancestors(curie(CANCER), [IS_A, SUBSUMES]))
+
+
+def test_a_predicate_without_a_direction_is_accepted_both_ways(adapter) -> None:
+    assert set(adapter.ancestors(curie(LUNG_CANCER), [SITE], reflexive=False)) == {curie(LUNG)}
+    assert set(adapter.descendants(curie(LUNG), [SITE], reflexive=False)) == {curie(LUNG_CANCER)}
+
+
+def test_the_hop_names_the_parents_it_replaced(adapter, caplog) -> None:
+    with caplog.at_level(logging.DEBUG, logger="omop_graph.oaklib_interface.basic_ontology"):
+        adapter.hierarchical_parents(curie(CANCER))
+
+    assert f"1 concept ({HIDDEN})" in caplog.text
+
+
+def test_a_predicate_without_a_reverse_is_named_when_descendants_follows_nothing(
+    adapter, caplog
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="omop_graph.oaklib_interface.obograph"):
+        list(adapter.descendants(curie(DISEASE), ["OMOP_REL:Not%20a%20relationship"]))
+
+    assert "Not a relationship" in caplog.text

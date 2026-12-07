@@ -33,6 +33,9 @@ from ...extensions.relationship_classification import (
 IS_A_RELATIONSHIP_ID = "Is a"
 """The relationship id of the subclass edge. Its transitive closure is the strict hierarchy."""
 
+SUBSUMES_RELATIONSHIP_ID = "Subsumes"
+"""The relationship id of the reverse of ``Is a``, from a parent to each of its children."""
+
 REPLACED_BY_RELATIONSHIP_ID = "Concept replaced by"
 """The relationship id from a deprecated concept to the concept that replaces it."""
 
@@ -45,9 +48,9 @@ class ClosureMode(StrEnum):
     Where :meth:`KnowledgeGraph.closure` reads the concepts it reaches from.
 
     ``WALK`` follows the edges an edge filter selects. ``TABLE`` reads ``concept_ancestor``,
-    which is valid only for ``IS_A_FILTER`` and holds no concept that is not standard or
-    classification. ``AUTO`` reads the table for ``IS_A_FILTER`` from a standard or
-    classification concept, and walks otherwise. The table and a walk with the same filter
+    which is valid only for ``IS_A_FILTER`` (ancestors) and ``SUBSUMES_FILTER`` (descendants)
+    and holds no concept that is not standard or classification. ``AUTO`` reads the table
+    for those two filters from a standard or classification concept, and walks otherwise. The table and a walk with the same filter
     can differ slightly in some scopes.
     """
 
@@ -112,7 +115,10 @@ concepts and carry no meaning of their own. Name ``PredicateKind.METADATA`` to r
 """
 
 IS_A_FILTER = EdgeFilter(predicate_ids=frozenset({IS_A_RELATIONSHIP_ID}))
-"""Selects the active ``Is a`` edges."""
+"""Selects the active ``Is a`` edges, which point from a concept to its parents."""
+
+SUBSUMES_FILTER = EdgeFilter(predicate_ids=frozenset({SUBSUMES_RELATIONSHIP_ID}))
+"""Selects the active ``Subsumes`` edges, which point from a concept to its children."""
 
 IDENTITY_FILTER = EdgeFilter(predicate_kinds=frozenset({PredicateKind.IDENTITY}))
 """Selects the active identity edges, such as ``Maps to``."""

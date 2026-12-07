@@ -4,11 +4,12 @@ from collections.abc import Iterator
 
 import pytest
 from fixtures.chain_cdm import HOLDER, HOLDER_LEAF, HOLDER_MIDDLE, chain_cdm
+from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.queries import q_ancestors, q_descendants
+from omop_graph.graph.model.edges import ClosureMode
 
 
 @pytest.fixture(scope="module")
@@ -29,17 +30,21 @@ def test_the_descendants_are_those_of_every_level_without_the_concept_itself(kg)
     assert kg.children(HOLDER) == (HOLDER_MIDDLE,)
 
 
-def test_the_strict_hierarchy_is_asked_for_with_isa_only(kg) -> None:
-    assert kg.ancestors(HOLDER_LEAF, isa_only=True) == (HOLDER, HOLDER_MIDDLE)
-    assert kg.descendants(HOLDER, isa_only=True) == (HOLDER_MIDDLE, HOLDER_LEAF)
+def test_the_strict_hierarchy_is_asked_for_by_walking(kg) -> None:
+    assert kg.ancestors(HOLDER_LEAF, closure_mode=ClosureMode.WALK) == (HOLDER, HOLDER_MIDDLE)
+    assert kg.descendants(HOLDER, closure_mode=ClosureMode.WALK) == (HOLDER_MIDDLE, HOLDER_LEAF)
+    assert kg.children(HOLDER, closure_mode=ClosureMode.WALK) == (HOLDER_MIDDLE,)
 
 
-@pytest.mark.parametrize("isa_only", [True, False])
-def test_an_unknown_concept_has_no_ancestors_or_descendants(kg, isa_only) -> None:
-    with pytest.raises(UnknownConceptError):
-        kg.ancestors(999999, isa_only=isa_only)
-    with pytest.raises(UnknownConceptError):
-        kg.descendants(999999, isa_only=isa_only)
+@pytest.mark.parametrize("closure_mode", [ClosureMode.WALK, ClosureMode.TABLE])
+def test_an_unknown_concept_has_no_ancestors_or_descendants(kg, closure_mode) -> None:
+    for method in (kg.ancestors, kg.descendants, kg.parents, kg.children):
+        with pytest.raises(UnknownConceptError):
+            method(999999, closure_mode=closure_mode)
+
+
+def test_a_scope_filters_what_the_ancestors_report(kg) -> None:
+    assert kg.ancestors(HOLDER_LEAF, ConceptFilter(concept_ids=(HOLDER,))) == (HOLDER,)
 
 
 def test_the_ancestors_and_descendants_are_those_of_the_ohdsi_ancestry(kg) -> None:
@@ -47,12 +52,3 @@ def test_the_ancestors_and_descendants_are_those_of_the_ohdsi_ancestry(kg) -> No
     assert kg.descendants(HOLDER) == tuple(
         sorted(kg.ohdsi_ancestry([HOLDER], HierarchyDirection.DOWN)[HOLDER])
     )
-
-
-def test_the_ancestor_and_descendant_queries_return_the_ids_of_the_table(kg) -> None:
-    with kg.session_factory() as session:
-        ancestors = set(session.execute(q_ancestors(HOLDER_LEAF)).scalars())
-        descendants = set(session.execute(q_descendants(HOLDER)).scalars())
-
-    assert ancestors == {HOLDER, HOLDER_MIDDLE}
-    assert descendants == {HOLDER_MIDDLE, HOLDER_LEAF}

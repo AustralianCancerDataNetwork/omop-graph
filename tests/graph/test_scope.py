@@ -37,6 +37,9 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     "concept_lookup": lambda kg, scope: kg.concept_lookup(
         "cancer", LabelMatchKind.EXACT, concept_filter=scope
     ),
+    "ancestors": lambda kg, scope: kg.ancestors(LUNG_CANCER, concept_filter=scope),
+    "children": lambda kg, scope: kg.children(CANCER, concept_filter=scope),
+    "descendants": lambda kg, scope: kg.descendants(CANCER, concept_filter=scope),
     "entailed_relationships": lambda kg, scope: kg.entailed_relationships(
         (LUNG_CANCER,), None, concept_filter=scope
     ),
@@ -53,8 +56,7 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     ),
     "ohdsi_ancestry": lambda kg, scope: kg.ohdsi_ancestry([LUNG_CANCER], concept_filter=scope),
     "obsolete_concepts": lambda kg, scope: kg.obsolete_concepts(concept_filter=scope),
-    "parents": lambda kg, scope: kg.parents(LUNG_CANCER, isa_only=True, concept_filter=scope),
-    "children": lambda kg, scope: kg.children(CANCER, isa_only=True, concept_filter=scope),
+    "parents": lambda kg, scope: kg.parents(LUNG_CANCER, concept_filter=scope),
     "pairwise_similarity": lambda kg, scope: kg.pairwise_similarity(
         LUNG_CANCER, CANCER, concept_filter=scope
     ),

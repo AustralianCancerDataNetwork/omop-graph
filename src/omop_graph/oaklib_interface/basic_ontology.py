@@ -31,13 +31,20 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import (
+    IS_A_FILTER,
     ClosureMode,
     EdgeFilter,
     Predicate,
 )
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.graph.model.nodes import ConceptView, Standardness
-from omop_graph.graph.model.scope import STANDARD_CONCEPTS, every_concept, narrowed_to_vocabularies
+from omop_graph.graph.model.scope import (
+    STANDARD_CONCEPTS,
+    every_concept,
+    left_out,
+    narrowed_to_vocabularies,
+    restricted_to_ids,
+)
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
 from omop_graph.oaklib_interface.codec import OMOPMetadataKey
 from omop_graph.oaklib_interface.unsupported import unsupported
@@ -699,16 +706,42 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         repeatedly. Climbing the parents reaches the ``Is a`` ancestors of the concept, and
         ``ancestors`` adds those only ``concept_ancestor`` holds, such as cohort ancestry.
         ``isa_only`` has no effect, since ``Is a`` is the only hierarchical relationship.
-        The level 1 ancestors of ``concept_ancestor``, which hold classification and
-        cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
+        The ancestors of ``concept_ancestor`` within one level, which include level 0 and
+        hold classification and cohort ancestry too, are :meth:`KnowledgeGraph.parents`.
         """
         cid = self._resolve_concepts([curie]).get(curie)
         if cid is None:
             return []
         return [
-            self.codec.concept_curie(p)
-            for p in self.kg.parents(cid, isa_only=True, concept_filter=self.concept_filter)
+            self.codec.concept_curie(parent) for parent in self._reported_steps(cid, IS_A_FILTER)
         ]
+
+    def _reported_steps(self, concept_id: int, edge_filter: EdgeFilter) -> tuple[int, ...]:
+        """
+        The concepts one ``Is a`` step from a concept, within the adapter's ``concept_filter``.
+
+        ``IS_A_FILTER`` steps to the parents and ``SUBSUMES_FILTER`` to the children. A step
+        that the scope excludes is replaced by its own steps in the same direction,
+        repeatedly, so that the parents and the children are each other's inverse.
+        """
+        reported: dict[int, None] = {}
+        seen = {concept_id}
+        step = self.kg.closure([concept_id], edge_filter, max_levels=1)
+        neighbours = tuple(sorted(step[concept_id]))
+        while neighbours:
+            seen.update(neighbours)
+            in_scope = set(self.kg.entities(restricted_to_ids(self.concept_filter, neighbours)))
+            reported.update(dict.fromkeys(n for n in neighbours if n in in_scope))
+            hidden = [n for n in neighbours if n not in in_scope]
+            if hidden:
+                logger.debug(
+                    "The concept_filter does not select %s, which are replaced by their own "
+                    "neighbours.",
+                    left_out(hidden),
+                )
+            further = self.kg.closure(hidden, edge_filter, max_levels=1) if hidden else {}
+            neighbours = tuple(sorted(set().union(*further.values()) - seen))
+        return tuple(reported)
 
     def entity_alias_map(self, curie: CURIE) -> ALIAS_MAP:
         """

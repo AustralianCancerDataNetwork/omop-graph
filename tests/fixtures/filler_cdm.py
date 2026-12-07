@@ -11,6 +11,7 @@ from fixtures.cdm_builders import (
     classified,
     concept,
     edge,
+    edge_pair,
     relationship,
     relationship_class,
     sqlite_cdm,
@@ -50,8 +51,7 @@ def filler_cdm() -> Generator[sessionmaker[Session]]:
             direction=HierarchyDirection.UP,
         ),
         classified("Has finding site", PredicateKind.ATTRIBUTE, "Site", generalises=True),
-        edge(NON_STANDARD_FILLER, "Is a", STANDARD_PARENT),
-        edge(STANDARD_PARENT, "Subsumes", NON_STANDARD_FILLER),
+        *edge_pair(NON_STANDARD_FILLER, "Is a", "Subsumes", STANDARD_PARENT),
         edge(HOLDER, "Has finding site", NON_STANDARD_FILLER),
     ]
     with sqlite_cdm(rows) as sessions:
