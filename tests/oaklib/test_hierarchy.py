@@ -227,6 +227,14 @@ def test_ancestors_take_many_starts_and_are_not_reflexive_over_each_other(adapte
     }
 
 
+def test_a_second_predicate_switches_the_ancestors_from_the_table_to_a_walk(adapter) -> None:
+    only_is_a = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A], reflexive=False))
+    with_site = set(adapter.ancestors(curie(LUNG_CANCER), [IS_A, SITE], reflexive=False))
+
+    assert curie(COHORT) in only_is_a
+    assert curie(COHORT) not in with_site
+
+
 def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter) -> None:
     from oaklib.interfaces.obograph_interface import GraphTraversalMethod
 
@@ -237,7 +245,7 @@ def test_entailment_stays_on_the_is_a_hierarchy_where_the_table_is_wider(adapter
 
     assert curie(COHORT) in read
     assert curie(COHORT) not in entailed
-    assert read - {curie(COHORT)} <= entailed
+    assert read - {curie(COHORT)} == entailed
 
 
 def test_descendants_and_their_count(adapter) -> None:

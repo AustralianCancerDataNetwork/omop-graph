@@ -353,6 +353,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
                 followed &= resolved.predicate_ids
             resolved = replace(resolved, predicate_ids=followed)
         to_walk = starts
+        tabled: set[int] = set()
         if closure_mode is not ClosureMode.WALK and edge_filter == IS_A_FILTER:
             tabled = (
                 set(starts)
@@ -368,7 +369,9 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
                     for origin, other in session.execute(q_closure(batch, direction, resolved)):
                         reached[origin].add(other)
         if concept_filter is not None and not (
-            concept_filter == ACTIVE_CONCEPTS and (resolved is None or resolved.active_only)
+            not tabled
+            and concept_filter == ACTIVE_CONCEPTS
+            and (resolved is None or resolved.active_only)
         ):
             in_scope = self._within(set().union(*reached.values()), concept_filter)
             reached = {concept_id: others & in_scope for concept_id, others in reached.items()}
@@ -416,7 +419,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         if concept_filter is not None:
             _require_scope(concept_filter)
         reached = self._ohdsi_ancestry(starts, direction)
-        if concept_filter is not None and concept_filter != ACTIVE_CONCEPTS:
+        if concept_filter is not None:
             in_scope = self._within(
                 {other for found in reached.values() for other in found}, concept_filter
             )

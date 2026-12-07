@@ -66,10 +66,10 @@ def test_a_non_standard_concept_is_walked_through_the_non_standard_concepts(kg) 
 
 
 def test_a_deprecated_concept_is_never_a_common_ancestor(kg) -> None:
-    everywhere = kg.common_ancestors(LUNG_CANCER, CANCER, concept_filter=ALL_CONCEPTS)
+    found = kg.common_ancestors(LUNG_CANCER, CANCER)
 
-    assert OUTDATED not in everywhere
-    assert BEYOND not in everywhere
+    assert OUTDATED not in found
+    assert BEYOND not in found
 
 
 def test_jaccard_is_common_over_all_ancestors(kg) -> None:
@@ -79,7 +79,7 @@ def test_jaccard_is_common_over_all_ancestors(kg) -> None:
     ) == pytest.approx(1 / 4)
     assert kg.jaccard_similarity(
         CANCER, SMOKING_RELATED, concept_filter=ALL_CONCEPTS
-    ) == pytest.approx(1 / 4)
+    ) == pytest.approx(1 / 5)
     assert kg.jaccard_similarity(LUNG_CANCER, LUNG) == 0.0
     assert kg.jaccard_similarity(CANCER, CANCER) == 1.0
 

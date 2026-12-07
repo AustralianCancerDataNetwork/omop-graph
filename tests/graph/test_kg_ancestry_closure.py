@@ -13,6 +13,7 @@ from fixtures.hierarchy_cdm import (
     LOOP_A,
     LOOP_B,
     LUNG_CANCER,
+    OUTDATED,
     OUTER_ROOT,
     SMOKING_RELATED,
     SOURCE,
@@ -25,7 +26,7 @@ from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import DEFAULT_EDGE_FILTER, ClosureMode
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS, STANDARD_CONCEPTS
 
-TABLE_ANCESTORS = {CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT}
+TABLE_ANCESTORS = {CANCER, SMOKING_RELATED, DISEASE, OUTER_ROOT, COHORT, OUTDATED}
 AUTO = ClosureMode.AUTO
 TABLE = ClosureMode.TABLE
 WALK = ClosureMode.WALK
@@ -121,14 +122,18 @@ def test_the_scope_is_applied_to_what_the_table_reaches(kg) -> None:
     }
 
 
-def test_the_active_scope_selects_what_every_mode_reaches_anyway(kg) -> None:
-    for mode in ClosureMode:
-        assert (
-            kg.closure([LUNG_CANCER], concept_filter=ACTIVE_CONCEPTS, closure_mode=mode)[
-                LUNG_CANCER
-            ]
-            == kg.closure([LUNG_CANCER], closure_mode=mode)[LUNG_CANCER]
-        )
+def test_the_active_scope_selects_what_a_walk_reaches_anyway(kg) -> None:
+    assert (
+        kg.closure([LUNG_CANCER], concept_filter=ACTIVE_CONCEPTS, closure_mode=WALK)[LUNG_CANCER]
+        == kg.closure([LUNG_CANCER], closure_mode=WALK)[LUNG_CANCER]
+    )
+
+
+def test_the_active_scope_leaves_out_what_the_table_holds_for_a_deprecated_concept(kg) -> None:
+    for mode in (AUTO, TABLE):
+        assert kg.closure([LUNG_CANCER], concept_filter=ACTIVE_CONCEPTS, closure_mode=mode)[
+            LUNG_CANCER
+        ] == TABLE_ANCESTORS - {OUTDATED}
 
 
 def test_a_non_standard_concept_stands_in_for_its_standard_concepts(kg) -> None:

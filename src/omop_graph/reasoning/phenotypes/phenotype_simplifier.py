@@ -27,8 +27,8 @@ def find_common_parents(
     Find the parents that cover several seeds and how well each one fits them.
 
     A parent is a standard concept above the seeds in ``concept_ancestor``. The concepts
-    below a parent in the strict ``Is a`` hierarchy are its descendants, and those that are
-    neither a seed nor below one pollute it.
+    below a parent in ``concept_ancestor`` are its descendants, and those that are neither
+    a seed nor below one pollute it.
 
     Parameters
     ----------

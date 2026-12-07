@@ -127,6 +127,9 @@ def hierarchy_cdm(complete_ancestry: bool = False) -> Generator[sessionmaker[Ses
             ancestor(SMOKING_RELATED, LUNG_CANCER),
             ancestor(THORAX_ORGAN, LUNG),
             ancestor(OUTER_ROOT, CANCER, 2),
+            ancestor(OUTDATED, CANCER, 2),
+            ancestor(OUTDATED, LUNG_CANCER, 3),
+            ancestor(COHORT, ORPHAN),
         ]
     with sqlite_cdm(rows) as sessions:
         yield sessions
