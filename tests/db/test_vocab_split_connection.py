@@ -22,6 +22,7 @@ import sqlalchemy as sa
 import sqlalchemy.orm as so
 from fixtures.helpers import VOCAB_TABLES, require_cdm, table_of
 from oa_configurator import ResolvedCDMDatabase, Resolver, Role
+from oa_configurator.migrations import HEAD, stamp
 from oa_configurator.testing import (
     isolated_test_database,
     resolve_with_role_schemas,
@@ -35,7 +36,9 @@ from omop_alchemy.cdm.model.vocabulary import (
     Relationship,
     Vocabulary,
 )
+from omop_alchemy.config import create_cdm_engines
 from omop_alchemy.cross_database import cdm_sessionmaker
+from omop_alchemy.migrate import SPEC
 from orm_loader.backends import resolve_backend
 from orm_loader.config import OrmLoaderConfig
 from orm_loader.helpers import Base
@@ -128,7 +131,10 @@ def split_engines() -> Iterator[_Engines]:
         resolver = resolver.with_overrides(
             databases={
                 name: resolver.config.databases[name].model_copy(
-                    update={"vocab_connection": vocab_resolved.connection.name}
+                    update={
+                        "vocab_connection": vocab_resolved.connection.name,
+                        "vocab_schema": "vocab_split",
+                    }
                 )
             }
         )
@@ -414,6 +420,17 @@ def test_relationships_invert_swaps_subjects_and_objects(split_engines: _Engines
     assert triples == ((OBJECT_CONCEPT_ID, "maps to", SUBJECT_CONCEPT_ID),)
 
 
+def _record_head_revision(resolved: ResolvedCDMDatabase) -> None:
+    """Record the current schema revision on both databases, as `omop-alchemy migrate` would."""
+    engines = create_cdm_engines(resolved, enforce_revision=False)
+    try:
+        for engine in dict.fromkeys(engines):
+            stamp(SPEC, engine, HEAD)
+    finally:
+        for engine in dict.fromkeys(engines):
+            engine.dispose()
+
+
 def test_relationship_classification_succeeds_on_a_genuinely_split_vocab_connection(
     split_engines: _Engines, tmp_path
 ) -> None:
@@ -429,6 +446,7 @@ def test_relationship_classification_succeeds_on_a_genuinely_split_vocab_connect
         "Identity,mapping,mapped from,Mapped from,,,\n"
     )
 
+    _record_head_revision(split_engines.resolved)
     relationship_classification(str(tmp_path), resolved=split_engines.resolved)
 
     with so.Session(split_engines.primary) as session:

@@ -8,6 +8,9 @@ import pytest
 import sqlalchemy as sa
 from fixtures.helpers import ATHENA_RELATIONSHIPS
 from oa_configurator import Role
+from oa_configurator.migrations import HEAD, stamp
+from omop_alchemy.config import create_cdm_engines
+from omop_alchemy.migrate import SPEC
 
 from omop_graph import cli
 from omop_graph.db.session import cdm_session_factory
@@ -34,9 +37,8 @@ IS_A_AND_SUBSUMES = [
 ]
 
 
-def _seed_duckdb_vocabulary(
-    engine, relationships: list[dict[str, str]] = IS_A_AND_SUBSUMES
-) -> None:
+def _seed_duckdb_vocabulary(db, relationships: list[dict[str, str]] = IS_A_AND_SUBSUMES) -> None:
+    """Create the relationship table and record the current schema revision, as `omop-alchemy migrate` would."""
     relationship_table = sa.Table(
         "relationship",
         sa.MetaData(),
@@ -45,9 +47,14 @@ def _seed_duckdb_vocabulary(
         sa.Column("reverse_relationship_id", sa.String(20), nullable=False),
         schema=Role.VOCAB.value,
     )
-    with engine.begin() as connection:
+    with db.committing_engine.begin() as connection:
         relationship_table.create(connection)
         connection.execute(relationship_table.insert(), relationships)
+    engine, _ = create_cdm_engines(db.resolved, enforce_revision=False)
+    try:
+        stamp(SPEC, engine, HEAD)
+    finally:
+        engine.dispose()
 
 
 def test_relationship_classification_runs_and_is_idempotent_on_duckdb(duckdb_db, tmp_path):
@@ -68,7 +75,7 @@ def test_relationship_classification_runs_and_is_idempotent_on_duckdb(duckdb_db,
         "Hierarchy,Taxonomic,Is a,Is a,up\n"
         "Hierarchy,Taxonomic,Subsumes,Subsumes,down\n"
     )
-    _seed_duckdb_vocabulary(duckdb_db.committing_engine)
+    _seed_duckdb_vocabulary(duckdb_db)
     cli.relationship_classification(str(tmp_path), resolved=resolved)
 
     with duckdb_db.committing_engine.connect() as connection:
@@ -124,7 +131,7 @@ def test_relationship_classification_runs_and_is_idempotent_on_duckdb(duckdb_db,
 def test_packaged_classification_loads_under_strict_mode_on_duckdb(duckdb_db):
     with ATHENA_RELATIONSHIPS.open(encoding="utf-8", newline="") as source:
         athena = list(csv.DictReader(source))
-    _seed_duckdb_vocabulary(duckdb_db.committing_engine, athena)
+    _seed_duckdb_vocabulary(duckdb_db, athena)
 
     cli.relationship_classification(strict=True, resolved=duckdb_db.resolved)
 
@@ -147,7 +154,7 @@ def test_packaged_classification_loads_under_strict_mode_on_duckdb(duckdb_db):
 
 
 def test_an_older_duckdb_classification_raises_one_error_naming_the_columns(duckdb_db):
-    _seed_duckdb_vocabulary(duckdb_db.committing_engine)
+    _seed_duckdb_vocabulary(duckdb_db)
     cli.relationship_classification(resolved=duckdb_db.resolved)
     with duckdb_db.committing_engine.begin() as connection:
         connection.execute(sa.text("ALTER TABLE relationship_mapping DROP COLUMN generalises"))

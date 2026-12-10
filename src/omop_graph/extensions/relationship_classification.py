@@ -6,7 +6,7 @@ from typing import ClassVar, cast
 
 import sqlalchemy as sa
 import sqlalchemy.orm as so
-from oa_configurator import ResolvedCDMDatabase, Role
+from oa_configurator import ResolvedCDMDatabase, Role, create_tables
 from omop_alchemy.cdm.base import (
     CDMTableBase,
     ReferenceTable,
@@ -14,7 +14,7 @@ from omop_alchemy.cdm.base import (
     merge_table_args,
     role_fk,
 )
-from orm_loader.helpers import Base, create_tables
+from orm_loader.helpers import Base
 
 
 class PredicateKind(Enum):
@@ -166,7 +166,7 @@ def create_extension_tables(
 ) -> None:
     """Create the extension tables as they can physically exist on resolved.
 
-    Goes through ``orm_loader``'s ``create_tables``: on a split deployment the
+    Goes through ``oa_configurator``'s ``create_tables``: on a split deployment the
     foreign key to the vocabulary is left out, since no dialect can express a
     foreign key across two databases, and every same-tag key, including the
     composite key from relationship_mapping to relationship_class, is kept.
