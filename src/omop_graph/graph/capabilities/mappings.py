@@ -5,13 +5,12 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Generator, Iterable, Sequence
 
+from omop_alchemy.statements import stream
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
-from ...extensions.relationship_classification import PredicateSubkind
-
 # Local Application Imports
-from .._streaming import stream
+from ...extensions.relationship_classification import PredicateSubkind
 from ..model.edges import (
     DEFAULT_EDGE_FILTER,
     MAPS_TO_RELATIONSHIP_ID,
@@ -66,10 +65,7 @@ class MappingsMixin(HierarchyMixin):
         if concept_ids is None:
             statements = [stream(stmt) for stmt in q_mappings(None, resolved, source)]
         else:
-            ids = tuple(dict.fromkeys(concept_ids))
-            statements = [
-                stmt for batch in self.batches(ids) for stmt in q_mappings(batch, resolved, source)
-            ]
+            statements = list(q_mappings(tuple(dict.fromkeys(concept_ids)), resolved, source))
         with self.session_factory() as session, self.session_factory() as counting:
             for stmt in statements:
                 for rows in self.batches(session.execute(stmt)):

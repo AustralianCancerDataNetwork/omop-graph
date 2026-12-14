@@ -46,7 +46,7 @@ Each check answers a different question. Lexical plausibility, whether the text 
 | Field | Type | Default | Purpose |
 |---|---|---|---|
 | `parent_ids` | `tuple[int, ...] \| None` | required | Only accept candidates that are descendants of these concept_ids (hierarchy validation via `concept_ancestor`). With `None` grounding runs unconstrained: candidates are standardised through identity edges but not checked against a hierarchy, which gives coverage but less disambiguation. |
-| `concept_filter` | `ConceptFilter \| None` | required | Filters applied to the initial resolver query (concept_ids, domain, vocabulary and standard/active flags). It is a scope, so it must not set `limit`. |
+| `concept_filter` | `ConceptFilter \| None` | required | Filters applied to the initial resolver query (concept_ids, domain, vocabulary and standard/active flags). |
 | `max_depth` | `int` | `6` | With `parent_ids`, the largest `concept_ancestor` distance between a standard concept and a parent, and the identity hops to the standard concept are not capped. Without `parent_ids`, the largest number of identity hops from the candidate to a standard concept. |
 | `predicate_kinds` | `frozenset[PredicateKind]` | `{IDENTITY}` | Relationship kinds followed when walking from a non-standard candidate to its standard anchor. Currently locked: `__post_init__` raises `ValueError` for any value other than exactly `frozenset({PredicateKind.IDENTITY})` — not yet configurable in practice, despite being a normal dataclass field. |
 

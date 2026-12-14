@@ -13,7 +13,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
 from omop_graph.graph.model.nodes import ConceptView
-from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS, _require_scope
+from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS
 from omop_graph.graph.paths import DEFAULT_PATH_FILTER, Node
 from omop_graph.reasoning.resolvers import CandidateHit
 
@@ -159,7 +159,7 @@ def find_standard_paths(
         search does not continue from it. A concept_id that is not standard ends a branch
         unless through selects it. The default is every standard and classification
         concept_id, active or not, so the search continues from a deprecated standard
-        concept_id to the one that replaces it. It must not set ``limit``.
+        concept_id to the one that replaces it.
     max_depth : int
         Maximum min_levels_of_separation permitted in the concept_ancestor check when
         ``targets`` is given, or maximum identity-hop count permitted when ``targets``
@@ -184,7 +184,6 @@ def find_standard_paths(
     # Placeholder for the non-parent-ID grounding so the target accumulation works
     unconstrained_placeholder: int = 0
 
-    _require_scope(through)
     kg.require_concepts(candidate.concept_id for candidate in candidates)
     views: dict[int, ConceptView] = {}
     _load_views(kg, views, (candidate.concept_id for candidate in candidates))

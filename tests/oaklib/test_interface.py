@@ -206,23 +206,17 @@ def test_a_limit_keeps_the_concepts_with_the_lowest_ids_and_counts_the_obsoletes
     assert len(list(adapter.entities(filter_obsoletes=False, limit=1))) == 1
 
 
-def test_an_explicit_concept_filter_that_sets_a_limit_is_refused(
+def test_a_standing_scope_naming_concept_ids_limits_the_enumeration_to_them(
     mock_cdm_kg: KnowledgeGraph,
 ) -> None:
-    adapter = OMOPAlchemyImplementation(kg=mock_cdm_kg)
+    everything = sorted(OMOPAlchemyImplementation(kg=mock_cdm_kg).entities())
+    chosen = everything[:2]
+    ids = tuple(int(curie.split(":")[1]) for curie in chosen)
+    adapter = OMOPAlchemyImplementation(
+        kg=mock_cdm_kg, concept_filter=ConceptFilter(concept_ids=ids)
+    )
 
-    with pytest.raises(ValueError, match="Pass limit to the method"):
-        list(adapter.entities(concept_filter=ConceptFilter(limit=1)))
-
-
-@pytest.mark.parametrize(
-    "concept_filter", [ConceptFilter(limit=5), ConceptFilter(concept_ids=(1,))]
-)
-def test_a_standing_scope_must_not_truncate_enumeration(
-    mock_cdm_kg: KnowledgeGraph, concept_filter: ConceptFilter
-) -> None:
-    with pytest.raises(ValueError, match="limit or concept_ids"):
-        OMOPAlchemyImplementation(kg=mock_cdm_kg, concept_filter=concept_filter)
+    assert sorted(adapter.entities()) == chosen
 
 
 def test_relationships_follow_the_oaklib_flags(mock_cdm_kg: KnowledgeGraph) -> None:

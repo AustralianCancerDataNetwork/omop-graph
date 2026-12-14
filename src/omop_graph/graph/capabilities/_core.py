@@ -1,14 +1,12 @@
-"""The shared state and batched lookups every capability builds on."""
+"""The shared state and chunked reading every capability builds on."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
-from itertools import batched, product
-from typing import ClassVar, overload
+from itertools import batched
+from typing import ClassVar
 
-from sqlalchemy import Row
 from sqlalchemy.orm import Session
-from sqlalchemy.sql import Select
 
 # Local Application Imports
 from ...extensions.relationship_classification import (
@@ -17,10 +15,10 @@ from ...extensions.relationship_classification import (
 
 
 class GraphCore:
-    """The session factory, the relationship classification and batched lookups."""
+    """The session factory, the relationship classification and chunked reading."""
 
     LOOKUP_BATCH_SIZE: ClassVar[int] = 5_000
-    """Most concept_ids sent in one ``IN`` list."""
+    """Most items handled together when a whole scope is read in chunks."""
 
     session_factory: Callable[[], Session]
     _relationship_mapping: dict[str, RelationshipMappingElement]
@@ -28,50 +26,33 @@ class GraphCore:
     @classmethod
     def batches[T](cls, ids: Iterable[T]) -> Iterator[tuple[T, ...]]:
         """
-        Split ids into tuples of at most ``LOOKUP_BATCH_SIZE`` ids, in order.
+        Split items into tuples of at most ``LOOKUP_BATCH_SIZE``, in order.
 
-        Every query that takes a list of ids runs once for each batch, which keeps the
-        number of bind parameters of a statement under the limit of the database. The ids
-        can be concept_ids or the CURIEs of an adapter.
+        Used to read a whole scope in chunks, so that memory does not grow with the number
+        of concepts. The items can be concept_ids or the CURIEs of an adapter.
+
+        Notes
+        -----
+        **Use it when** the items are unbounded, such as every concept in a scope or every
+        edge, and the caller yields its results chunk by chunk, so that each chunk is
+        released before the next is read.
+
+        **Do not use it when** the caller passes its own list and returns every result at once.
+        The result holds everything anyway, so chunks only add queries. A list of any
+        length binds as one parameter, see ``omop_alchemy.statements.in_values``.
+
+        **Do not use it only to fetch one large result in pieces**.
+        ``omop_alchemy.statements.stream`` does that, and a consumer that stops early stops
+        the reading.
 
         Parameters
         ----------
         ids : Iterable[T]
-            The ids to split.
+            The items to split.
 
         Returns
         -------
         Iterator[tuple[T, ...]]
-            The batches, each of at most ``LOOKUP_BATCH_SIZE`` ids.
+            The batches, each of at most ``LOOKUP_BATCH_SIZE`` items.
         """
         return batched(ids, cls.LOOKUP_BATCH_SIZE)
-
-    @overload
-    def _pair_batches(
-        self, subjects: Iterable[int], objects: Iterable[int]
-    ) -> Iterator[tuple[tuple[int, ...], tuple[int, ...]]]: ...
-
-    @overload
-    def _pair_batches(
-        self, subjects: Iterable[int] | None, objects: Iterable[int] | None
-    ) -> Iterator[tuple[tuple[int, ...] | None, tuple[int, ...] | None]]: ...
-
-    def _pair_batches(
-        self, subjects: Iterable[int] | None, objects: Iterable[int] | None
-    ) -> Iterator[tuple[tuple[int, ...] | None, tuple[int, ...] | None]]:
-        """
-        Pair the batches of subjects with the batches of objects.
-
-        A side that is None is not split and comes back as None in every pair. A side that
-        is given but empty gives no pair, so a query over it runs zero times.
-        """
-        subject_batches = (None,) if subjects is None else tuple(self.batches(subjects))
-        object_batches = (None,) if objects is None else tuple(self.batches(objects))
-        return product(subject_batches, object_batches)
-
-    def _rows_in_batches(
-        self, session: Session, build: Callable[[tuple[int, ...]], Select], ids: Iterable[int]
-    ) -> Iterator[Row]:
-        """Yield the rows of ``build(batch)`` for each batch of ids, in the order of ids."""
-        for batch in self.batches(ids):
-            yield from session.execute(build(batch))

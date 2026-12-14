@@ -8,7 +8,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 
 from omop_alchemy.cdm.query import ConceptFilter
-from sqlalchemy import Row
 
 from ...extensions.relationship_classification import (
     HierarchyDirection,
@@ -29,7 +28,6 @@ from ..model.nodes import (
 # Local Application Imports
 from ..model.scope import (
     ACTIVE_CONCEPTS,
-    _require_scope,
     left_out,
     restricted_to_ids,
 )
@@ -86,7 +84,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The concept_id to find the parents of. It is not tested against concept_filter.
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
-            None selects every concept_id. It is a scope, so it must not set ``limit``.
+            None selects every concept_id.
         closure_mode : ClosureMode
             ``TABLE`` reads the ancestors in ``concept_ancestor`` within one level, which
             include level 0, such as a branded drug under its clinical drug, and hold
@@ -126,7 +124,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The concept_id to find the children of. It is not tested against concept_filter.
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
-            None selects every concept_id. It is a scope, so it must not set ``limit``.
+            None selects every concept_id.
         closure_mode : ClosureMode
             ``TABLE`` reads the descendants in ``concept_ancestor`` within one level, which
             include level 0. ``WALK`` follows one ``Subsumes`` edge, see :meth:`closure`.
@@ -164,7 +162,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The concept_id to find the ancestors of. It is not tested against concept_filter.
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
-            None selects every concept_id. It is a scope, so it must not set ``limit``.
+            None selects every concept_id.
         closure_mode : ClosureMode
             ``TABLE`` reads ``concept_ancestor``, which also holds classification and cohort
             ancestry. ``WALK`` follows the ``Is a`` edges, see :meth:`closure`.
@@ -203,7 +201,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             concept_filter.
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
-            None selects every concept_id. It is a scope, so it must not set ``limit``.
+            None selects every concept_id.
         closure_mode : ClosureMode
             ``TABLE`` reads ``concept_ancestor``, which also holds classification and cohort
             ancestry. ``WALK`` follows the ``Subsumes`` edges, see :meth:`closure`.
@@ -263,7 +261,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             ``UP`` finds ancestors and ``DOWN`` descendants.
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
-            None selects every concept_id. It is a scope, so it must not set ``limit``.
+            None selects every concept_id.
         closure_mode : ClosureMode
             ``TABLE`` reads ``concept_ancestor``. ``WALK`` calls :meth:`closure` with
             ``IS_A_FILTER`` going up and ``SUBSUMES_FILTER`` going down.
@@ -289,8 +287,6 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         self.require_concepts(starts)
         if max_levels is not None and max_levels < 1:
             raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
-        if concept_filter is not None:
-            _require_scope(concept_filter)
 
         def read(ids: tuple[int, ...]) -> dict[int, frozenset[int]]:
             if closure_mode is ClosureMode.WALK:
@@ -367,8 +363,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         concept_filter : ConceptFilter, optional
             Report only the concept_ids it selects. The active concept_ids by default, and
             None selects every concept_id. The walk still passes through the others that
-            through selects, so a concept_id above an excluded one is still reached. It is a
-            scope, so it must not set ``limit``.
+            through selects, so a concept_id above an excluded one is still reached.
         standardise : bool
             If True, a concept_id that is not standard stands in for each standard concept_id
             it maps to, see :meth:`standardise`. It reaches those concept_ids, when
@@ -377,8 +372,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         through : ConceptFilter
             The concept_ids a walk may continue from. The default, ``ACTIVE_CONCEPTS``,
             never continues from a concept_id that is not active, as ``concept_ancestor``
-            does. ``ConceptFilter()`` continues from every concept_id. It must not set
-            ``limit``.
+            does. ``ConceptFilter()`` continues from every concept_id.
         max_levels : int, optional
             Follow at most this many edges in a row.
 
@@ -397,8 +391,6 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        if concept_filter is not None:
-            _require_scope(concept_filter)
         return self._standing_in(
             starts,
             standardise,
@@ -416,9 +408,6 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
     ) -> dict[int, frozenset[int]]:
         """Walk as :meth:`closure` does, without checking that the concept_ids exist."""
         starts = tuple(dict.fromkeys(concept_ids))
-        if concept_filter is not None:
-            _require_scope(concept_filter)
-        _require_scope(through)
         if max_levels is not None and max_levels < 1:
             raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
         reached: dict[int, set[int]] = {concept_id: set() for concept_id in starts}
@@ -434,11 +423,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             )
         else:
             with self.session_factory() as session:
-                for batch in self.batches(starts):
-                    for origin, other in session.execute(
-                        q_closure(batch, resolved, through, max_levels)
-                    ):
-                        reached[origin].add(other)
+                for origin, other in session.execute(
+                    q_closure(starts, resolved, through, max_levels)
+                ):
+                    reached[origin].add(other)
         if concept_filter is not None:
             every = set().union(*reached.values())
             in_scope = self.within(every, concept_filter)
@@ -474,7 +462,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         direction : HierarchyDirection
             ``UP`` reads ancestors and ``DOWN`` descendants.
         concept_filter : ConceptFilter, optional
-            Report only the concepts it selects. It is a scope, so it must not set ``limit``.
+            Report only the concepts it selects.
             A concept it excludes is dropped from the result and logged at debug level.
         max_levels : int, optional
             Read only the concepts at most this many levels away, by the fewest levels of
@@ -495,8 +483,6 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        if concept_filter is not None:
-            _require_scope(concept_filter)
         if max_levels is not None and max_levels < 1:
             raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
         return self._scoped_ancestry(starts, direction, concept_filter, max_levels)
@@ -540,11 +526,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             concept_id: {} for concept_id in concept_ids
         }
         with self.session_factory() as session:
-            for batch in self.batches(concept_ids):
-                for origin, other, fewest, most in session.execute(
-                    q_ohdsi_ancestry(batch, direction, max_levels)
-                ):
-                    reached[origin][other] = AncestryLevels(fewest, most)
+            for origin, other, fewest, most in session.execute(
+                q_ohdsi_ancestry(concept_ids, direction, max_levels)
+            ):
+                reached[origin][other] = AncestryLevels(fewest, most)
         return reached
 
     def standardise(
@@ -684,19 +669,16 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         concept_ids : Iterable[int]
             The concept_ids to test.
         concept_filter : ConceptFilter
-            The scope. It must not set ``limit``.
+            The scope.
 
         Returns
         -------
         set[int]
             The concept_ids that exist and that concept_filter selects.
         """
-        found: set[int] = set()
+        stmt = q_entities(restricted_to_ids(concept_filter, set(concept_ids)))
         with self.session_factory() as session:
-            for batch in self.batches(set(concept_ids)):
-                stmt = q_entities(restricted_to_ids(concept_filter, batch))
-                found.update(session.execute(stmt).scalars())
-        return found
+            return set(session.execute(stmt).scalars())
 
     def get_potential_ancestor(self, child_id: int, parent_id: int) -> AncestorMatch | None:
         """
@@ -754,10 +736,12 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         if not parent_ids:
             return {}
 
-        rows: list[Row] = []
         with self.session_factory() as session:
-            for children, parents in self._pair_batches(child_ids, parent_ids):
-                rows.extend(session.execute(q_concept_potential_ancestors_batch(children, parents)))
+            rows = list(
+                session.execute(
+                    q_concept_potential_ancestors_batch(tuple(child_ids), tuple(parent_ids))
+                )
+            )
 
         result: dict[int, dict[int, AncestorMatch]] = defaultdict(dict)
         for row in rows:
@@ -786,5 +770,5 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The number of ancestors of each concept_id that has any.
         """
         with self.session_factory() as session:
-            rows = list(self._rows_in_batches(session, q_concept_num_ancestors, concept_ids))
+            rows = list(session.execute(q_concept_num_ancestors(concept_ids)))
         return {row.concept_id: row.num_ancestors for row in rows}

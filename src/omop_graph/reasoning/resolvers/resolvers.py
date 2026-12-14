@@ -105,7 +105,7 @@ class CandidateResolver:
         query : str
             The input query to search for.
         concept_filter : ConceptFilter, optional
-            Filters for domain/vocabulary. A scope that must not set ``limit``.
+            Filters for domain/vocabulary.
         sort : bool, default False
             Whether to sort LabelMatch results by their internal relevance ranking.
         limit : int, optional
@@ -145,8 +145,7 @@ class CandidateResolver:
         query : str
             The input query.
         concept_filter : ConceptFilter, optional
-            Filters for the concepts to consider in the search. A scope that must not set
-            ``limit``.
+            Filters for the concepts to consider in the search.
         limit : int, optional
             The most candidates to return.
 

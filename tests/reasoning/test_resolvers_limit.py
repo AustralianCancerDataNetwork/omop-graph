@@ -35,14 +35,6 @@ def kg() -> Iterator[KnowledgeGraph]:
         yield KnowledgeGraph(sessions)
 
 
-@pytest.mark.parametrize("resolver", LEXICAL)
-def test_a_resolver_refuses_a_filter_that_sets_a_limit(kg, resolver) -> None:
-    if resolver in (FullTextResolver, FullTextSynonymResolver):
-        pytest.skip("Full-text search needs PostgreSQL and returns nothing here.")
-    with pytest.raises(ValueError, match="Pass limit to the method"):
-        resolver().resolve(kg, "cancer", concept_filter=ConceptFilter(limit=1))
-
-
 @pytest.mark.parametrize("resolver", [ExactLabelResolver, PartialLabelResolver])
 def test_a_resolver_returns_at_most_its_limit(kg, resolver) -> None:
     unlimited = list(resolver().resolve(kg, "cancer"))

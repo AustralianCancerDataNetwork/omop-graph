@@ -19,7 +19,6 @@ from fixtures.hierarchy_cdm import (
     UPDATED,
     hierarchy_cdm,
 )
-from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph import paths as paths_module
 from omop_graph.graph.kg import KnowledgeGraph
@@ -398,8 +397,3 @@ def test_a_path_can_start_on_a_concept_that_through_does_not_select(search) -> N
     assert _routes(search(UPDATED, BEYOND, edge_filter=IS_A_FILTER, through=ACTIVE_CONCEPTS)) == [
         (UPDATED, BEYOND)
     ]
-
-
-def test_a_through_that_sets_a_limit_is_refused(search) -> None:
-    with pytest.raises(ValueError, match="limit"):
-        search(CANCER, BEYOND, through=ConceptFilter(limit=1))

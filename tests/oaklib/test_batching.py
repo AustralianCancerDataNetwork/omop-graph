@@ -1,4 +1,4 @@
-"""Methods that take many ids give the same answer when they must split them into batches."""
+"""Methods that take many ids bind them as one parameter, and read a whole scope in chunks."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from omop_graph.extensions.relationship_classification import (
     PredicateKind,
 )
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode, EdgeFilter
+from omop_graph.graph.model.edges import SUBSUMES_FILTER, ClosureMode
 from omop_graph.graph.model.language import OMOPLanguage
 from omop_graph.oaklib_interface.omop_implementation import OMOPAlchemyImplementation
 
@@ -162,38 +162,6 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "within": lambda a: a.kg.within(IDS, ConceptFilter(require_active=True)),
 }
 
-ID_CALLS = {
-    "concept_views",
-    "synonyms",
-    "relationships_by_subject",
-    "relationships_by_object",
-    "edges_out",
-    "edges_in",
-    "closure_up",
-    "closure_down",
-    "reach_table_up",
-    "reach_table_down",
-    "reach_walk_up",
-    "ohdsi_ancestry_up",
-    "ohdsi_ancestry_down",
-    "standardise",
-    "standard_concept",
-    "standard_mappings",
-    "replacements",
-    "mappings",
-    "translations",
-    "missing_concepts",
-    "information_content",
-    "num_ancestors",
-    "potential_ancestors",
-    "entailed_by_subject",
-    "entailed_by_object",
-    "gap_filled",
-    "edges_between",
-    "within",
-}
-"""The calls that take ids, and whose statements bind fewer of them in a batch."""
-
 SWEPT_METHODS = {
     "closure",
     "concept_views",
@@ -225,7 +193,7 @@ UNSWEPT_METHODS = {
     "iter_edges",
     "require_concepts",
 }
-"""The methods that need an embedding store, batched and tested in test_embedding_optional, and the one that checks only."""
+"""The methods that need an embedding store, tested in test_embedding_optional, and the one that checks only."""
 
 
 def test_every_method_that_takes_many_ids_is_swept() -> None:
@@ -249,7 +217,7 @@ def test_every_method_that_takes_many_ids_is_swept() -> None:
 
 
 @pytest.mark.parametrize("name", CALLS)
-def test_a_method_gives_the_same_answer_when_it_splits_the_ids_into_batches(
+def test_a_method_gives_the_same_answer_when_it_reads_in_small_chunks(
     adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     call = CALLS[name]
@@ -277,68 +245,44 @@ def _largest_binding(adapter: OMOPAlchemyImplementation, call: Callable[..., Any
     return max(bound, default=0)
 
 
-@pytest.mark.parametrize("name", [name for name in CALLS if name in ID_CALLS])
-def test_a_batch_binds_fewer_ids_than_the_whole_list(
+MANY = tuple(range(1_000_000, 1_040_000))
+"""More ids than SQLite, with 32,766, or PostgreSQL, with 65,535, bind to one statement one by one."""
+
+MANY_CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
+    "concept_views": lambda a: a.kg.concept_views(MANY),
+    "synonyms": lambda a: a.kg.synonyms(MANY),
+    "missing_concepts": lambda a: a.kg.missing_concepts(MANY),
+    "num_ancestors": lambda a: a.kg.get_num_ancestors(MANY),
+    "within": lambda a: a.kg.within(MANY, ConceptFilter(require_active=True)),
+    "relationships_by_subject": lambda a: list(a.kg.relationships(MANY)),
+    "relationships_by_object": lambda a: list(a.kg.relationships(None, objects=MANY)),
+    "edges_between": lambda a: a.kg.edges_between(MANY, MANY),
+    "potential_ancestors": lambda a: a.kg.get_potential_ancestors_batch(MANY, MANY),
+    "search_identifiers": lambda a: list(a.kg.search("no such name", identifiers=MANY)),
+}
+
+
+@pytest.mark.parametrize("name", MANY_CALLS)
+def test_the_parameters_of_a_statement_do_not_grow_with_its_list(
     adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    whole = _largest_binding(adapter, CALLS[name])
-    monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", TINY_BATCH)
+    many = _largest_binding(adapter, MANY_CALLS[name])
+    monkeypatch.setitem(globals(), "MANY", MANY[:10])
 
-    assert _largest_binding(adapter, CALLS[name]) < whole
-
-
-def test_the_identifiers_of_a_search_are_looked_up_in_batches(
-    adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", TINY_BATCH)
-    in_lists: list[int] = []
-    with adapter.kg.session_factory() as session:
-        engine = session.get_bind()
-
-    def record(conn, cursor, statement, parameters, *args):
-        if "concept_id IN" in statement:
-            in_lists.append(len(parameters))
-
-    event.listen(engine, "before_cursor_execute", record)
-    try:
-        found = list(adapter.kg.search("no such name", identifiers=IDS[::-1]))
-    finally:
-        event.remove(engine, "before_cursor_execute", record)
-
-    assert in_lists
-    assert max(in_lists) <= TINY_BATCH
-    assert found == list(IDS[::-1])
+    assert _largest_binding(adapter, MANY_CALLS[name]) == many
 
 
-def test_the_batched_methods_find_something_to_compare(adapter: OMOPAlchemyImplementation) -> None:
+def test_the_chunked_methods_find_something_to_compare(adapter: OMOPAlchemyImplementation) -> None:
     assert len(adapter.kg.concept_views(IDS)) == len(IDS)
     assert len(adapter.kg.synonyms(IDS)) == 2 * len(IDS)
     assert len(tuple(adapter.kg.relationships(IDS))) > TINY_BATCH
     assert len(list(adapter.nodes())) > TINY_BATCH
 
 
-def test_synonyms_are_ordered_by_concept_across_batches(
-    adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", TINY_BATCH)
+def test_synonyms_are_ordered_by_concept(adapter: OMOPAlchemyImplementation) -> None:
     concept_ids = [synonym_.concept_id for synonym_ in adapter.kg.synonyms(IDS[::-1])]
 
     assert concept_ids == sorted(concept_ids)
-
-
-def test_a_relationship_between_subjects_and_objects_in_different_batches_is_found(
-    adapter: OMOPAlchemyImplementation, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(KnowledgeGraph, "LOOKUP_BATCH_SIZE", 1)
-    edge_filter = EdgeFilter(predicate_ids=frozenset({"Is a"}))
-
-    found = set(
-        adapter.kg.relationships(
-            (LEFT_LEAF, RIGHT_LEAF), objects=(LEFT, RIGHT), edge_filter=edge_filter
-        )
-    )
-
-    assert found == {(LEFT_LEAF, "Is a", LEFT), (RIGHT_LEAF, "Is a", RIGHT)}
 
 
 def test_no_subjects_or_no_objects_select_no_relationship(

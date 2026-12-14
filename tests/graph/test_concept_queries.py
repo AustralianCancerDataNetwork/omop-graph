@@ -144,11 +144,6 @@ def test_concept_filter_applies_canonical_graph_constraints(
     assert widened_ids == (1, 2)
 
 
-def test_concept_filter_rejects_non_positive_limit() -> None:
-    with pytest.raises(ValueError, match="positive integer"):
-        ConceptFilter(limit=0)
-
-
 def test_concept_views_use_canonical_standard_and_active_flags(
     concept_engine: sa.Engine,
 ) -> None:

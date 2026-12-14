@@ -20,7 +20,7 @@ import numpy as np
 from omop_alchemy.cdm.query import ConceptFilter
 from sqlalchemy import Row
 
-from ..model.scope import ALL_CONCEPTS, _require_scope
+from ..model.scope import ALL_CONCEPTS
 from ._core import GraphCore
 
 if TYPE_CHECKING:
@@ -396,7 +396,7 @@ class EmbeddingsMixin(GraphCore):
             embedding, or a text, which is embedded first and so needs a write-capable
             configuration.
         concept_filter : ConceptFilter
-            The concepts that can match, a scope that must not set ``limit``. Use k to
+            The concepts that can match. Use k to
             truncate.
         k : int, optional
             The most matches to return, the default of the store when omitted.
@@ -415,7 +415,6 @@ class EmbeddingsMixin(GraphCore):
         ValueError
             If a vector query holds more than one vector.
         """
-        _require_scope(concept_filter)
         if isinstance(query, str):
             self._check_embedding_writer("Searching by text")
             query = self.embed_text(query)
@@ -458,12 +457,10 @@ class EmbeddingsMixin(GraphCore):
         if not ids:
             return ()
         interface = self._registered()
-        stored: set[int] = set()
-        for batch in self.batches(ids):
-            stored |= interface.backend.get_stored_concept_ids(
-                model_name=interface.canonical_model_name,
-                concept_filter=ConceptFilter(concept_ids=batch),
-            )
+        stored = interface.backend.get_stored_concept_ids(
+            model_name=interface.canonical_model_name,
+            concept_filter=ConceptFilter(concept_ids=ids),
+        )
         return tuple(concept_id for concept_id in ids if concept_id in stored)
 
     @requires_embeddings
@@ -487,21 +484,19 @@ class EmbeddingsMixin(GraphCore):
         """
         Read the CDM rows of the concepts among concept_ids that have no stored embedding.
 
-        The stored ids are asked per batch of ids, see :meth:`_stored_concept_ids`, so the
+        The stored ids are asked for the given ids only, see :meth:`_stored_concept_ids`, so the
         store never lists every id it holds.
         """
         from omop_emb.utils.cdm import fetch_cdm_concepts_for_filter
 
         ids = tuple(dict.fromkeys(concept_ids))
         stored = set(self._stored_concept_ids(ids))
-        rows: dict[int, Row] = {}
-        for batch in self.batches(concept_id for concept_id in ids if concept_id not in stored):
-            rows.update(
-                fetch_cdm_concepts_for_filter(
-                    ConceptFilter(concept_ids=batch), cdm_session_factory=self.session_factory
-                )
-            )
-        return rows
+        unstored = tuple(concept_id for concept_id in ids if concept_id not in stored)
+        if not unstored:
+            return {}
+        return fetch_cdm_concepts_for_filter(
+            ConceptFilter(concept_ids=unstored), cdm_session_factory=self.session_factory
+        )
 
     @requires_embedding_writer
     def embed_concepts(self, concept_ids: Iterable[int]) -> tuple[int, ...]:

@@ -71,7 +71,7 @@ class VocabularyMixin(GraphCore):
         with self.session_factory() as session:
             return tuple(
                 SynonymView(**row._mapping)
-                for row in self._rows_in_batches(session, q_synonyms, sorted(set(concept_ids)))
+                for row in session.execute(q_synonyms(tuple(sorted(set(concept_ids)))))
             )
 
     def synonym_language_ids(self) -> frozenset[int]:
@@ -119,11 +119,8 @@ class VocabularyMixin(GraphCore):
         """
         found: dict[int, str] = {}
         with self.session_factory() as session:
-            for row in self._rows_in_batches(
-                session,
-                lambda batch: q_synonyms(batch, language.concept_id),
-                sorted(set(concept_ids)),
-            ):
+            stmt = q_synonyms(tuple(sorted(set(concept_ids))), language.concept_id)
+            for row in session.execute(stmt):
                 found.setdefault(row.concept_id, row.name)
         return found
 
