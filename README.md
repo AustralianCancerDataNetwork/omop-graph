@@ -1,5 +1,7 @@
 # omop-graph
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25237302.svg)](https://doi.org/10.5281/zenodo.25237302)
+
 **omop-graph** is a lightweight, opinionated knowledge-graph traversal and path-analysis library built on top of the OMOP vocabulary model.
 
 It provides:
@@ -148,3 +150,7 @@ omop-config configure omop_graph
 ```
 
 See [Configuration](docs/getting-started/configuration.md) for full details.
+
+## Citation
+
+If you use omop-graph, please cite it using the metadata in [`CITATION.cff`](CITATION.cff). GitHub's **Cite this repository** button gives the citation in APA and BibTeX formats. Releases are archived on Zenodo: [10.5281/zenodo.25237302](https://doi.org/10.5281/zenodo.25237302) refers to all versions, and each archived release also has its own DOI.
