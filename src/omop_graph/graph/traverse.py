@@ -65,11 +65,14 @@ class TraceStep:
         The concept_id of the node being expanded.
     expanded_edges : tuple[EdgeView, ...]
         The edges read from this node, outgoing in a walk from a seed and towards it in a search from the target.
+    truncated : bool
+        Whether the node has more edges than ``max_edges_per_node`` allowed, so some were left out.
     """
 
     depth: int
     node: int
     expanded_edges: tuple[EdgeView, ...]
+    truncated: bool = False
 
 
 @dataclass
@@ -112,9 +115,10 @@ class GraphTrace:
         lines = [f"Seeds: {self.seeds}"]
         for _, step in enumerate(self.steps[:max_steps]):
             concept = kg.concept_view(step.node)
+            cut = ", truncated" if step.truncated else ""
             lines.append(
                 f"[depth={step.depth}] expanded {concept.concept_name} "
-                f"({len(step.expanded_edges)} edges)"
+                f"({len(step.expanded_edges)} edges{cut})"
             )
         if len(self.steps) > max_steps:
             lines.append(f"... ({len(self.steps) - max_steps} more steps)")
@@ -130,6 +134,7 @@ def traverse(
     max_depth: int,
     max_nodes: int | None,
     trace: bool,
+    max_edges_per_node: int | None = None,
 ) -> tuple[Subgraph, GraphTrace | None]:
     """
     Perform a Breadth-First Search (BFS) traversal starting from seed nodes.
@@ -139,6 +144,10 @@ def traverse(
     expanded, so edges those later expansions could have found can be absent.
     When the seeds alone reach the budget, no seed is expanded and the result
     has no edges.
+
+    With ``max_edges_per_node``, each node is expanded along its first edges only, in the order
+    of the target concept id, so those with the highest ids are left out. This bounds the work
+    a hub costs, whereas ``edge_filter`` decides which relationships are followed at all.
 
     Parameters
     ----------
@@ -155,12 +164,22 @@ def traverse(
         Stop after discovering this many unique nodes.
     trace : bool
         If True, return a GraphTrace object.
+    max_edges_per_node : int, optional
+        Follow at most this many edges from each node. A node with more is marked as truncated
+        in its trace step. No bound when None.
 
     Returns
     -------
     tuple[Subgraph, GraphTrace | None]
         The resulting subgraph and optionally the execution trace.
+
+    Raises
+    ------
+    ValueError
+        If ``max_edges_per_node`` is less than 1.
     """
+    if max_edges_per_node is not None and max_edges_per_node < 1:
+        raise ValueError(f"max_edges_per_node must be at least 1, not {max_edges_per_node}.")
     # Deduplicate seeds while preserving order
     # (Python 3.7+ dict guarantees insertion order)
     unique_seeds = tuple(dict.fromkeys(seeds))
@@ -188,16 +207,22 @@ def traverse(
             continue
 
         expanded: list[EdgeView] = []
+        truncated = False
         with kg.session_factory() as session:
+            # One edge more than the bound tells whether the node has more.
             edge_iter = kg.iter_edges(
                 session=session,
                 concept_ids=node,
                 direction="out",
                 edge_filter=edge_filter,
                 ordered=True,
+                limit=None if max_edges_per_node is None else max_edges_per_node + 1,
             )
             with closing(edge_iter):
                 for edge in edge_iter:
+                    if max_edges_per_node is not None and len(expanded) == max_edges_per_node:
+                        truncated = True
+                        break
                     if edge.object_id not in discovered:
                         discovered.add(edge.object_id)
                         q.append((edge.object_id, depth + 1))
@@ -209,7 +234,11 @@ def traverse(
                         break
 
         if trace:
-            trace_steps.append(TraceStep(depth=depth, node=node, expanded_edges=tuple(expanded)))
+            trace_steps.append(
+                TraceStep(
+                    depth=depth, node=node, expanded_edges=tuple(expanded), truncated=truncated
+                )
+            )
         if terminated == TerminationReason.MAX_NODES:
             break
 

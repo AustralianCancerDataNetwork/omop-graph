@@ -43,6 +43,7 @@ subgraph, trace = traverse(
 * The result is a `Subgraph` of nodes and edges.
 * `max_nodes` stops the walk once that many concepts are found. Edges are read in key order, so the same concepts fill the budget on every run.
 * The edges of a concept become objects one at a time, and the walk stops as soon as the budget is reached, so a hub concept is not expanded in full.
+* `max_edges_per_node` follows at most that many edges from each concept, those with the lowest target ids, so a hub does not fill the whole budget. A concept that has more is marked `truncated` in its `TraceStep`. `edge_filter` still decides which relationships are followed.
 
 ## Explaining a path
 
