@@ -138,6 +138,7 @@ class EdgesMixin(PredicatesMixin):
         direction: Literal["in", "out"],
         edge_filter: EdgeFilter | None = DEFAULT_EDGE_FILTER,
         ordered: bool = False,
+        limit: int | None = None,
     ) -> Generator[EdgeView, None, None]:
         """
         Yield edges of concept_ids on session, classified from the relationship mapping.
@@ -162,14 +163,22 @@ class EdgesMixin(PredicatesMixin):
             Which edges to return, as in :meth:`edges`.
         ordered : bool
             If True, order the edges.
+        limit : int, optional
+            The most edges to yield over all the concepts, those that come first in the order.
+            Needs ``ordered``.
 
         Yields
         ------
         EdgeView
             The classified edges.
+
+        Raises
+        ------
+        ValueError
+            If ``limit`` is given without ``ordered``.
         """
         yield from self._edge_views(
-            session, concept_ids, direction, edge_filter, ordered=ordered, batched=True
+            session, concept_ids, direction, edge_filter, ordered=ordered, batched=True, limit=limit
         )
 
     def _edge_views(
@@ -181,6 +190,7 @@ class EdgesMixin(PredicatesMixin):
         *,
         ordered: bool,
         batched: bool,
+        limit: int | None = None,
     ) -> Generator[EdgeView, None, None]:
         """
         Yield the classified edges of concept_ids, fetching their rows in batches if ``batched``.
@@ -200,6 +210,8 @@ class EdgesMixin(PredicatesMixin):
         batched : bool
             If True, fetch the rows in batches, which costs more than a plain fetch for a small
             result.
+        limit : int, optional
+            The most edges to read, as in :meth:`iter_edges`.
 
         Yields
         ------
@@ -209,6 +221,8 @@ class EdgesMixin(PredicatesMixin):
         resolved = self._resolve_edge_filter(edge_filter)
         if resolved is None:
             return
+        if limit is not None and resolved.predicate_ids is None:
+            resolved = replace(resolved, predicate_ids=frozenset(self._relationship_mapping))
 
         ids = (concept_ids,) if isinstance(concept_ids, int) else tuple(concept_ids)
         stmt = q_edges(
@@ -217,6 +231,7 @@ class EdgesMixin(PredicatesMixin):
             resolved,
             detailed=True,
             ordered=ordered,
+            limit=limit,
         )
         for row in session.execute(stream(stmt) if batched else stmt):
             if (edge := self._edge_view(row)) is not None:

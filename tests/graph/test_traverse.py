@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from datetime import date
 from typing import cast
 
+import pytest
 from sqlalchemy.dialects import postgresql
 
 from omop_graph.extensions.relationship_classification import PredicateKind
@@ -23,11 +24,15 @@ class FakeKnowledgeGraph:
     def session_factory():
         return nullcontext(None)
 
-    def iter_edges(self, *, concept_ids: int, ordered: bool = False, **_kwargs):
+    def iter_edges(
+        self, *, concept_ids: int, ordered: bool = False, limit: int | None = None, **_kwargs
+    ):
         try:
             object_ids = self.adjacency.get(concept_ids, ())
             if ordered:
                 object_ids = tuple(sorted(object_ids))
+            if limit is not None:
+                object_ids = object_ids[:limit]
             for object_id in object_ids:
                 self.materialized_edges += 1
                 yield EdgeView(
@@ -171,6 +176,97 @@ def test_seeds_at_node_budget_are_not_expanded() -> None:
     assert subgraph.nodes == frozenset({1, 2})
     assert not subgraph.edges
     assert kg.materialized_edges == 0
+
+
+def test_each_node_is_expanded_along_its_lowest_edges_and_marked_when_it_has_more() -> None:
+    kg = FakeKnowledgeGraph({1: (9, 4, 2, 7), 2: (10, 11), 4: (12,)})
+
+    subgraph, trace = traverse(
+        cast(KnowledgeGraph, kg),
+        seeds=(1,),
+        edge_filter=EdgeFilter(predicate_kinds=frozenset({PredicateKind.HIERARCHY})),
+        max_depth=2,
+        max_nodes=None,
+        trace=True,
+        max_edges_per_node=2,
+    )
+
+    assert _edge_keys(subgraph) == {
+        (1, "is a", 2),
+        (1, "is a", 4),
+        (2, "is a", 10),
+        (2, "is a", 11),
+        (4, "is a", 12),
+    }
+    assert trace is not None
+    assert {step.node: step.truncated for step in trace.steps} == {1: True, 2: False, 4: False}
+
+
+def test_a_node_with_exactly_the_bound_is_not_marked() -> None:
+    kg = FakeKnowledgeGraph({1: (2, 3)})
+
+    _, trace = traverse(
+        cast(KnowledgeGraph, kg),
+        seeds=(1,),
+        edge_filter=EdgeFilter(predicate_kinds=frozenset({PredicateKind.HIERARCHY})),
+        max_depth=1,
+        max_nodes=None,
+        trace=True,
+        max_edges_per_node=2,
+    )
+
+    assert trace is not None
+    assert [step.truncated for step in trace.steps] == [False]
+
+
+def test_the_bound_leaves_a_traversal_that_does_not_reach_it_unchanged() -> None:
+    adjacency = {1: (2, 3), 2: (4,), 3: (5,)}
+    hierarchy = EdgeFilter(predicate_kinds=frozenset({PredicateKind.HIERARCHY}))
+
+    def walk(bound: int | None):
+        subgraph, _ = traverse(
+            cast(KnowledgeGraph, FakeKnowledgeGraph(adjacency)),
+            seeds=(1,),
+            edge_filter=hierarchy,
+            max_depth=2,
+            max_nodes=None,
+            trace=False,
+            max_edges_per_node=bound,
+        )
+        return subgraph
+
+    assert walk(5) == walk(None)
+
+
+def test_the_bound_and_the_node_budget_apply_together() -> None:
+    kg = FakeKnowledgeGraph({1: (2, 3, 4, 5), 2: (6, 7, 8)})
+
+    subgraph, trace = traverse(
+        cast(KnowledgeGraph, kg),
+        seeds=(1,),
+        edge_filter=EdgeFilter(predicate_kinds=frozenset({PredicateKind.HIERARCHY})),
+        max_depth=2,
+        max_nodes=4,
+        trace=True,
+        max_edges_per_node=3,
+    )
+
+    assert subgraph.nodes == frozenset({1, 2, 3, 4})
+    assert trace is not None
+    assert trace.terminated_reason == "max_nodes"
+
+
+@pytest.mark.parametrize("bound", [0, -1])
+def test_a_bound_below_one_is_rejected(bound: int) -> None:
+    with pytest.raises(ValueError, match="max_edges_per_node"):
+        traverse(
+            cast(KnowledgeGraph, FakeKnowledgeGraph({})),
+            seeds=(1,),
+            max_depth=1,
+            max_nodes=None,
+            trace=False,
+            max_edges_per_node=bound,
+        )
 
 
 def test_q_edges_ordering_is_opt_in_and_total() -> None:

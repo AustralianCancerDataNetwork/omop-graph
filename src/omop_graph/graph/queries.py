@@ -451,6 +451,7 @@ def q_edges(
     *,
     detailed: bool = False,
     ordered: bool = False,
+    limit: int | None = None,
 ) -> Select:
     """
     Query the edges between some subjects and some objects.
@@ -471,7 +472,16 @@ def q_edges(
         If True, order by source concept, target concept, and relationship ID
         to make results reproducible. If False, row order is unspecified and
         may differ between runs and backends.
+    limit : int, optional
+        The most rows to read, those that come first in that order. All are read when None.
+
+    Raises
+    ------
+    ValueError
+        If ``limit`` is given without ``ordered``, since the rows it keeps would be arbitrary.
     """
+    if limit is not None and not ordered:
+        raise ValueError("limit needs ordered=True, or the edges it keeps would be arbitrary.")
     details = (
         (
             Concept_Relationship.valid_start_date,
@@ -502,7 +512,7 @@ def q_edges(
             Concept_Relationship.relationship_id,
         )
 
-    return stmt
+    return stmt if limit is None else stmt.limit(limit)
 
 
 def _passes(

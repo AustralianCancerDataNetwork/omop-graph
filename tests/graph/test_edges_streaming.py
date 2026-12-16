@@ -2,34 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import pytest
 import sqlalchemy as sa
-from fixtures.cdm_builders import concept, edge, is_a_classification, sqlite_cdm
+from fixtures.hub_cdm import CHILDREN, HIERARCHY, HUB
 from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
-from omop_graph.extensions.relationship_classification import PredicateKind
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.traverse import traverse
-
-HUB = 1000
-CHILDREN = tuple(range(1001, 1041))
-HIERARCHY = EdgeFilter(predicate_kinds=frozenset({PredicateKind.HIERARCHY}))
-
-
-@pytest.fixture(scope="module")
-def hub_kg() -> Iterator[KnowledgeGraph]:
-    rows = [
-        concept(HUB),
-        *(concept(child) for child in CHILDREN),
-        *is_a_classification(),
-        *(edge(HUB, "Subsumes", child) for child in CHILDREN),
-    ]
-    with sqlite_cdm(rows) as sessions:
-        yield KnowledgeGraph(sessions)
 
 
 def _stream_flags(kg: KnowledgeGraph, read) -> list[bool]:
