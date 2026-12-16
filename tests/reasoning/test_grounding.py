@@ -4,12 +4,12 @@ import pytest
 from fixtures.mock_cdm import PARENT_CANCER_ID
 from omop_alchemy.cdm.query import ConceptFilter
 
-from omop_graph.extensions.relationship_classification import PredicateKind
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.reasoning.grounding import (
     GroundingConstraints,
     _query_text_with_context,
     ground_term,
+    ranked_standard_concepts,
 )
 from omop_graph.reasoning.resolvers.resolver_pipeline import ResolverPipeline
 from omop_graph.reasoning.resolvers.resolvers import (
@@ -41,7 +41,6 @@ def _constraints() -> GroundingConstraints:
             require_standard=False,
         ),
         max_depth=6,
-        predicate_kinds=frozenset({PredicateKind.IDENTITY}),
     )
 
 
@@ -56,7 +55,6 @@ def _unconstrained_constraints() -> GroundingConstraints:
             require_standard=False,
         ),
         max_depth=6,
-        predicate_kinds=frozenset({PredicateKind.IDENTITY}),
     )
 
 
@@ -93,7 +91,7 @@ def test_grounding_resolves_expected_standard_concepts(
     )
 
     assert ranked, f"Expected at least one grounding for: {query}"
-    assert ranked[0].concept_id == expected_concept_id
+    assert ranked[0].targets[0].concept_id == expected_concept_id
 
 
 def test_grounding_maps_non_standard_candidate_via_relationships(
@@ -111,7 +109,7 @@ def test_grounding_maps_non_standard_candidate_via_relationships(
     )
 
     assert ranked, "Expected non-standard concept to map to a valid standard concept"
-    assert ranked[0].concept_id == 196653
+    assert ranked[0].targets[0].concept_id == 196653
 
 
 def test_grounding_rejects_concepts_outside_anchored_hierarchy(
@@ -146,8 +144,9 @@ def test_grounding_maps_non_standard_candidate_without_parent_ids(
     )
 
     assert ranked, "Expected non-standard candidate to standardize without a parent anchor"
-    assert ranked[0].concept_id == 196653
-    assert ranked[0].identity_hops == 1
+    best = ranked[0].targets[0]
+    assert best.concept_id == 196653
+    assert best.identity_hops == 1
 
 
 def test_grounding_standard_candidate_without_parent_ids_is_zero_hop(
@@ -165,28 +164,33 @@ def test_grounding_standard_candidate_without_parent_ids_is_zero_hop(
     )
 
     assert ranked, "Expected already-standard candidate to ground without a parent anchor"
-    assert ranked[0].concept_id == 196653
-    assert ranked[0].identity_hops == 0
-    assert ranked[0].separation == 0
+    best = ranked[0].targets[0]
+    assert (ranked[0].concept_id, best.concept_id) == (196653, 196653)
+    assert best.identity_hops == 0
+    assert best.separation == 0
 
 
-def test_grounding_ranks_each_standard_concept_once_when_several_candidates_reach_it(
+def test_grounding_keeps_a_standard_concept_in_the_group_of_each_candidate_that_reaches_it(
     mock_cdm_kg: KnowledgeGraph,
 ) -> None:
     # "Malignant tumor of kidney" and the non-standard "Kidney carcinoma term" both
     # reach concept 196653, and "Mass of kidney" is concept 900999.
     pipeline = ResolverPipeline(resolvers=(PartialLabelResolver(),))
 
-    ranked = ground_term(
+    groups = ground_term(
         resolver_pipeline=pipeline,
         kg=mock_cdm_kg,
         query="kidney",
         query_embedding=None,
         constraints=_constraints(),
     )
+    ranked = ranked_standard_concepts(groups)
 
+    reached = [c.concept_id for group in groups for c in group.targets]
+    assert reached.count(196653) == 2
     assert sorted(c.concept_id for c in ranked) == [196653, 900999]
     assert [c.total_score for c in ranked] == sorted((c.total_score for c in ranked), reverse=True)
+    assert [g.total_score for g in groups] == sorted((g.total_score for g in groups), reverse=True)
 
 
 def test_grounding_without_parent_ids_ranks_every_standard_concept_reached(
@@ -194,12 +198,14 @@ def test_grounding_without_parent_ids_ranks_every_standard_concept_reached(
 ) -> None:
     pipeline = ResolverPipeline(resolvers=(PartialLabelResolver(),))
 
-    ranked = ground_term(
-        resolver_pipeline=pipeline,
-        kg=mock_cdm_kg,
-        query="kidney",
-        query_embedding=None,
-        constraints=_unconstrained_constraints(),
+    ranked = ranked_standard_concepts(
+        ground_term(
+            resolver_pipeline=pipeline,
+            kg=mock_cdm_kg,
+            query="kidney",
+            query_embedding=None,
+            constraints=_unconstrained_constraints(),
+        )
     )
 
     ids = [c.concept_id for c in ranked]

@@ -4,8 +4,10 @@ A small CDM with every kind of mapping edge: exact, near, associated and version
 Maps to is a near equivalence, as in the packaged classification, and the exact edges are the
 equivalence pairs. The Maps to edges are of every cardinality: one source to one standard
 concept, three sources to the STANDARD concept, and a source that splits into two with one of
-them shared. The equivalence edges are one to one for EQ_ONE and one to two for EQ_SPLIT. The
-edges of OTHER_SOURCE start on the date Athena gives to relationships without one.
+them shared. The equivalence edges are one to one for EQ_ONE and one to two for EQ_SPLIT.
+EQ_TWO_IDS is one to one under each of two equivalence relationships and one to two over
+both, as RxNorm 40160975 is to SNOMED and VA Product, and also maps to one of the two by
+Maps to. EQ_TWICE has one target stored under both. The edges of OTHER_SOURCE start on the date Athena gives to relationships without one.
 """
 
 from __future__ import annotations
@@ -33,14 +35,15 @@ STANDARD, SOURCE_ICD, SOURCE_READ, BRAND, INGREDIENT, REPLACED, ICDO, SPACED = r
 UNIQUE_SOURCE, UNIQUE_STANDARD, SPLIT_SOURCE, SPLIT_A, SPLIT_B, OTHER_SOURCE = range(308, 314)
 SHARED_STANDARD, SHARED_OTHER, SHARED_SOURCE = range(314, 317)
 EQ_ONE, EQ_ONE_TARGET, EQ_SPLIT, EQ_SPLIT_A, EQ_SPLIT_B, MODULE = range(317, 323)
+EQ_TWO_IDS, EQ_TWO_IDS_LOINC, EQ_TWO_IDS_READ, EQ_TWICE, EQ_TWICE_TARGET = range(323, 328)
 SHARED_CODE = "SHARED"
 VOCABULARY_OF = {
     **dict.fromkeys(
         (SOURCE_ICD, UNIQUE_SOURCE, SPLIT_SOURCE, OTHER_SOURCE, SHARED_SOURCE), "ICD10CM"
     ),
     **dict.fromkeys((BRAND, INGREDIENT), "RxNorm"),
-    **dict.fromkeys((EQ_ONE_TARGET, EQ_SPLIT_A, EQ_SPLIT_B), "LOINC"),
-    SOURCE_READ: "Read",
+    **dict.fromkeys((EQ_ONE_TARGET, EQ_SPLIT_A, EQ_SPLIT_B, EQ_TWO_IDS_LOINC), "LOINC"),
+    **dict.fromkeys((SOURCE_READ, EQ_TWO_IDS_READ, EQ_TWICE_TARGET), "Read"),
     ICDO: "ICDO3",
     SPACED: "Nebraska Lexicon",
 }
@@ -56,6 +59,7 @@ def named(concept_id: int) -> str:
 PAIRS = (
     ("Maps to", "Mapped from", PredicateKind.IDENTITY, "Near equivalence"),
     ("SNOMED - LOINC eq", "LOINC - SNOMED eq", PredicateKind.IDENTITY, "Exact equivalence"),
+    ("SNOMED - Read eq", "Read - SNOMED eq", PredicateKind.IDENTITY, "Exact equivalence"),
     ("Brand name of", "Has brand name", PredicateKind.IDENTITY, "Near equivalence"),
     ("ICDO - SNOMED", "SNOMED - ICDO", PredicateKind.ASSOCIATION, "Mapping"),
     ("Concept replaced by", "Concept replaces", PredicateKind.IDENTITY, "Version lineage"),
@@ -91,6 +95,11 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         concept(EQ_SPLIT_A, vocabulary_id="LOINC"),
         concept(EQ_SPLIT_B, vocabulary_id="LOINC"),
         concept(MODULE),
+        concept(EQ_TWO_IDS),
+        concept(EQ_TWO_IDS_LOINC, vocabulary_id="LOINC"),
+        concept(EQ_TWO_IDS_READ, vocabulary_id="Read"),
+        concept(EQ_TWICE),
+        concept(EQ_TWICE_TARGET, vocabulary_id="Read"),
         *(
             Vocabulary(vocabulary_id=v, vocabulary_name=v, vocabulary_concept_id=i)
             for i, v in enumerate(vocabularies)
@@ -123,6 +132,11 @@ def mappings_cdm() -> Generator[sessionmaker[Session]]:
         *edge_pair(EQ_SPLIT, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_SPLIT_A),
         *edge_pair(EQ_SPLIT, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_SPLIT_B),
         *edge_pair(STANDARD, "Has Module", "Module of", MODULE),
+        *edge_pair(EQ_TWO_IDS, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_TWO_IDS_LOINC),
+        *edge_pair(EQ_TWO_IDS, "SNOMED - Read eq", "Read - SNOMED eq", EQ_TWO_IDS_READ),
+        *edge_pair(EQ_TWO_IDS, "Maps to", "Mapped from", EQ_TWO_IDS_LOINC),
+        *edge_pair(EQ_TWICE, "SNOMED - LOINC eq", "LOINC - SNOMED eq", EQ_TWICE_TARGET),
+        *edge_pair(EQ_TWICE, "SNOMED - Read eq", "Read - SNOMED eq", EQ_TWICE_TARGET),
     ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

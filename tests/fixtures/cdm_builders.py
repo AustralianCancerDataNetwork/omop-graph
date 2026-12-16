@@ -39,14 +39,15 @@ def concept(
     vocabulary_id: str = "SNOMED",
     standard_concept: str | None = "S",
     concept_code: str | None = None,
+    domain_id: str = "Condition",
     **fields: Any,
 ) -> Concept:
-    """A valid Condition concept, named ``Concept <id>`` and coded ``C<id>`` unless told otherwise."""
+    """A valid concept, a Condition named ``Concept <id>`` and coded ``C<id>`` unless told otherwise."""
     return Concept(
         concept_id=concept_id,
         concept_name=name or f"Concept {concept_id}",
         concept_code=concept_code or f"C{concept_id}",
-        domain_id="Condition",
+        domain_id=domain_id,
         vocabulary_id=vocabulary_id,
         concept_class_id="Clinical Finding",
         standard_concept=standard_concept,
@@ -139,14 +140,16 @@ def classified(
     subkind: str,
     generalises: bool = False,
     direction: HierarchyDirection | None = None,
+    companion_of: str | None = None,
 ) -> RelationshipMapping:
-    """The classification of a relationship under a kind and subkind, with its direction and whether it generalises."""
+    """The classification of a relationship under a kind and subkind, with its direction, whether it generalises and what it is a companion of."""
     return RelationshipMapping(
         relationship_id=relationship_id,
         predicate_kind=kind,
         predicate_subkind=subkind,
         direction=direction,
         generalises=generalises,
+        companion_of=companion_of,
     )
 
 

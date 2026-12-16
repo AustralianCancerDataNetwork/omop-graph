@@ -134,7 +134,7 @@ def check_mapping(mapping: pd.DataFrame, classification: pd.DataFrame) -> None:
     ----------
     mapping : pd.DataFrame
         Rows of ``predicate_mapping.csv`` with ``relationship_id``, ``predicate_kind``,
-        ``predicate_subkind``, ``direction`` and ``generalises`` columns.
+        ``predicate_subkind``, ``direction``, ``generalises`` and ``companion_of`` columns.
     classification : pd.DataFrame
         Rows of ``predicate_classification.csv``.
 
@@ -145,7 +145,9 @@ def check_mapping(mapping: pd.DataFrame, classification: pd.DataFrame) -> None:
         exactly the Hierarchy rows do not have an ``up`` or ``down`` direction, or if a
         relationship generalises that cannot. Only attribute, composition and association
         relationships and upward Hierarchy relationships can, and the Mapping,
-        Administrative, Contraindication and Value mapping subkinds never do.
+        Administrative, Contraindication and Value mapping subkinds never do. Also if a
+        ``companion_of`` names a relationship without a row, or is set outside the Value
+        mapping subkind.
     """
     problems = []
     defined = set(zip(classification["predicate_kind"], classification["predicate_subkind"]))
@@ -180,6 +182,27 @@ def check_mapping(mapping: pd.DataFrame, classification: pd.DataFrame) -> None:
     cannot = mapping.loc[mapping["generalises"] & ~can_generalise, "relationship_id"]
     if not cannot.empty:
         problems.append(f"relationships that cannot generalise: {cannot.tolist()}")
+    companion_of = mapping["companion_of"]
+    has_companion_of = companion_of.notna()
+    unclassified = mapping.loc[
+        has_companion_of & ~companion_of.isin(mapping["relationship_id"]), "relationship_id"
+    ]
+    if not unclassified.empty:
+        problems.append(
+            f"relationships whose companion_of has no row in the mapping: {unclassified.tolist()}"
+        )
+    is_value_mapping = pd.Series(
+        [
+            pair == (Subkinds.VALUE_MAPPING.kind.value, Subkinds.VALUE_MAPPING.name)
+            for pair in zip(*(mapping[c] for c in KIND_COLUMNS))
+        ],
+        index=mapping.index,
+    )
+    misplaced = mapping.loc[has_companion_of & ~is_value_mapping, "relationship_id"]
+    if not misplaced.empty:
+        problems.append(
+            f"relationships outside Value mapping with a companion_of: {misplaced.tolist()}"
+        )
     if problems:
         raise ClassificationDataError(f"{MAPPING_FILE} is invalid:\n" + "\n".join(problems))
 
@@ -190,16 +213,17 @@ def read_classification_files(directory: Path) -> tuple[pd.DataFrame, pd.DataFra
     Parameters
     ----------
     directory : Path
-        Directory holding both files. A missing ``direction`` or ``generalises`` column in the
-        mapping means no relationship has a direction or generalises.
+        Directory holding both files. A missing ``direction``, ``generalises`` or
+        ``companion_of`` column in the mapping means no relationship has a direction,
+        generalises or is a companion.
 
     Returns
     -------
     tuple[pd.DataFrame, pd.DataFrame]
         The classification with ``predicate_kind``, ``predicate_subkind``, ``description``,
         ``semantics`` and ``inference`` columns, and the mapping with ``relationship_id``,
-        ``r_name``, ``predicate_kind``, ``predicate_subkind``, ``direction`` and boolean
-        ``generalises`` columns.
+        ``r_name``, ``predicate_kind``, ``predicate_subkind``, ``direction``, boolean
+        ``generalises`` and ``companion_of`` columns.
 
     Raises
     ------
@@ -228,7 +252,8 @@ def read_classification_files(directory: Path) -> tuple[pd.DataFrame, pd.DataFra
         generalises=parse_generalises(
             mapping.get("generalises", pd.Series("", index=mapping.index))
         ),
-    )[["relationship_id", "r_name", *KIND_COLUMNS, "direction", "generalises"]]
+        companion_of=mapping.get("companion_of"),
+    )[["relationship_id", "r_name", *KIND_COLUMNS, "direction", "generalises", "companion_of"]]
     check_classification(classification)
     check_mapping(mapping, classification)
     return classification, mapping
@@ -244,8 +269,9 @@ def check_mapping_against_cdm(
 
     Errors are always raised: an ``r_name`` that differs from the CDM ``relationship_name``,
     a relationship mapped more than once, and a Hierarchy relationship whose CDM reverse is
-    not Hierarchy with the opposite direction, and a relationship and its reverse that both
-    generalise. A CDM relationship without a row and a mapped
+    not Hierarchy with the opposite direction, a relationship and its reverse that both
+    generalise, and a companion whose ``companion_of`` is not in the CDM. A CDM relationship
+    without a row and a mapped
     id that is not in the CDM are findings of the report, and raise under ``strict``.
 
     Parameters
@@ -330,6 +356,13 @@ def check_mapping_against_cdm(
         reverse_id = relationships[relationship_id][1]
         if reverse_id in generalising and relationship_id < reverse_id:
             problems.append(f"{relationship_id!r} and its reverse {reverse_id!r} both generalise")
+
+    companions = mapping.loc[mapping["companion_of"].notna(), ["relationship_id", "companion_of"]]
+    for relationship_id, companion_of in companions.itertuples(index=False):
+        if relationship_id in relationships and companion_of not in relationships:
+            problems.append(
+                f"{relationship_id!r} is a companion of {companion_of!r}, which is not in the CDM"
+            )
 
     report = ClassificationReport(
         unclassified=sorted(set(relationships) - set(ids)),

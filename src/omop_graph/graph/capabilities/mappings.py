@@ -5,28 +5,31 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Generator, Iterable, Sequence
 
+from omop_alchemy.cdm.query import ConceptFilter
 from omop_alchemy.statements import stream
-from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 # Local Application Imports
 from ...extensions.relationship_classification import PredicateSubkind
 from ..model.edges import (
     DEFAULT_EDGE_FILTER,
-    MAPS_TO_RELATIONSHIP_ID,
     REPLACED_BY_RELATIONSHIP_ID,
     EdgeFilter,
     MappingStrength,
 )
 from ..model.nodes import (
+    HeldMapping,
     MappingCardinality,
     MappingView,
 )
 from ..queries import (
+    q_distinct_ends,
     q_mappings,
-    q_shared_ends,
 )
 from .hierarchy import HierarchyMixin
+
+Triple = tuple[int, str, int]
+"""A relationship as (subject_id, predicate_id, object_id)."""
 
 
 class MappingsMixin(HierarchyMixin):
@@ -37,6 +40,7 @@ class MappingsMixin(HierarchyMixin):
         concept_ids: Iterable[int] | None = None,
         edge_filter: EdgeFilter | None = DEFAULT_EDGE_FILTER,
         source: str | None = None,
+        concept_filter: ConceptFilter | None = None,
     ) -> Generator[MappingView, None, None]:
         """
         Yield the edges starting from concepts, with the vocabularies of both ends.
@@ -53,70 +57,167 @@ class MappingsMixin(HierarchyMixin):
             metadata relationships. None selects every classified relationship.
         source : str, optional
             Only edges with this vocabulary on either side.
+        concept_filter : ConceptFilter, optional
+            Only edges whose two concepts it selects. None selects every edge stored.
 
         Yields
         ------
         MappingView
-            The edges, each with the vocabularies of both ends and its cardinality.
+            The edges, each with the vocabularies of both ends.
         """
         resolved = self._resolve_edge_filter(edge_filter)
         if resolved is None:
             return
         if concept_ids is None:
-            statements = [stream(stmt) for stmt in q_mappings(None, resolved, source)]
+            statements = [
+                stream(stmt) for stmt in q_mappings(None, resolved, source, concept_filter)
+            ]
         else:
-            statements = list(q_mappings(tuple(dict.fromkeys(concept_ids)), resolved, source))
-        with self.session_factory() as session, self.session_factory() as counting:
+            statements = list(
+                q_mappings(tuple(dict.fromkeys(concept_ids)), resolved, source, concept_filter)
+            )
+        with self.session_factory() as session:
             for stmt in statements:
-                for rows in self.batches(session.execute(stmt)):
-                    mapped = [row for row in rows if row.predicate_id in self._relationship_mapping]
-                    subjects_of_object = self._shared_ends(counting, mapped, at_subject=False)
-                    objects_of_subject = self._shared_ends(counting, mapped, at_subject=True)
-                    for row in mapped:
-                        yield MappingView(
-                            **row._asdict(),
-                            cardinality=MappingCardinality.of(
-                                subjects_of_object.get((row.object_id, row.predicate_id), 0),
-                                objects_of_subject.get((row.subject_id, row.predicate_id), 0),
-                            ),
-                        )
+                for row in session.execute(stmt):
+                    if row.predicate_id in self._relationship_mapping:
+                        yield MappingView(**row._asdict())
+
+    def cardinalities(
+        self, edges: Iterable[Triple], concept_filter: ConceptFilter | None = None
+    ) -> dict[Triple, MappingCardinality]:
+        """
+        Count the cardinality of relationships, each over the valid relationships of its id.
+
+        Parameters
+        ----------
+        edges : Iterable[tuple[int, str, int]]
+            The relationships, as (subject_id, predicate_id, object_id).
+        concept_filter : ConceptFilter, optional
+            Count only the relationships whose two concepts it selects. None counts all.
+
+        Returns
+        -------
+        dict[tuple[int, str, int], MappingCardinality]
+            The cardinality of each relationship. On a subset of the CDM it is relative to
+            the rows that subset holds.
+        """
+        triples = list(dict.fromkeys(edges))
+        by_predicate: dict[str, list[Triple]] = defaultdict(list)
+        for triple in triples:
+            by_predicate[triple[1]].append(triple)
+        counted: dict[Triple, MappingCardinality] = {}
+        with self.session_factory() as session:
+            for predicate_id, rows in by_predicate.items():
+                counted |= self._counted(
+                    session, rows, frozenset({predicate_id}), concept_filter=concept_filter
+                )
+        return {triple: counted[triple] for triple in triples}
+
+    def held_mappings(self, edges: Iterable[Triple]) -> dict[Triple, HeldMapping]:
+        """
+        Find the strength each mapping holds among all the mappings of its concepts.
+
+        An exact equivalence holds only when it is one to one over all the exact equivalence
+        relationships together, since a concept equivalent to two concepts would make them
+        equivalent to each other. Otherwise it holds as close. The cardinality is counted
+        over the valid mappings that hold the same strength, each pair once.
+
+        Parameters
+        ----------
+        edges : Iterable[tuple[int, str, int]]
+            Mapping relationships, as (subject_id, predicate_id, object_id).
+
+        Returns
+        -------
+        dict[tuple[int, str, int], HeldMapping]
+            The strength and cardinality of each mapping.
+
+        Raises
+        ------
+        ValueError
+            If a relationship is not one of :meth:`mapping_predicates`.
+        """
+        strengths = self.mapping_predicates()
+        triples = list(dict.fromkeys(edges))
+        if unknown := sorted({predicate_id for _, predicate_id, _ in triples} - strengths.keys()):
+            raise ValueError(f"These relationships are not mappings: {unknown}.")
+        ids_of = {
+            strength: frozenset(r for r, found in strengths.items() if found is strength)
+            for strength in MappingStrength
+        }
+        exact = ids_of[MappingStrength.EXACT]
+        held = {triple: strengths[triple[1]] for triple in triples}
+        result: dict[Triple, HeldMapping] = {}
+        with self.session_factory() as session:
+            exact_rows = [
+                triple for triple, found in held.items() if found is MappingStrength.EXACT
+            ]
+            for triple, cardinality in self._counted(session, exact_rows, exact).items():
+                if cardinality is MappingCardinality.ONE_TO_ONE:
+                    result[triple] = HeldMapping(MappingStrength.EXACT, cardinality)
+                else:
+                    held[triple] = MappingStrength.CLOSE
+            # The relationship ids counted for each strength, and those counted only where
+            # they are not one to one, as an exact equivalence that holds as close.
+            pools = {
+                MappingStrength.CLOSE: (ids_of[MappingStrength.CLOSE], exact),
+                MappingStrength.RELATED: (ids_of[MappingStrength.RELATED], frozenset()),
+            }
+            for strength, (predicate_ids, guarded_ids) in pools.items():
+                rows = [triple for triple, found in held.items() if found is strength]
+                result |= {
+                    triple: HeldMapping(strength, cardinality)
+                    for triple, cardinality in self._counted(
+                        session, rows, predicate_ids, guarded_ids
+                    ).items()
+                }
+        return {triple: result[triple] for triple in triples}
 
     @staticmethod
-    def _shared_ends(
-        session: Session, rows: Sequence[Row], at_subject: bool
-    ) -> dict[tuple[int, str], int]:
+    def _counted(
+        session: Session,
+        edges: Sequence[Triple],
+        predicate_ids: frozenset[str],
+        guarded_ids: frozenset[str] = frozenset(),
+        concept_filter: ConceptFilter | None = None,
+    ) -> dict[Triple, MappingCardinality]:
         """
-        Count the valid relationships that share an end with the rows, once per concept.
+        Count the cardinality of each edge over the relationships of predicate_ids.
+
+        See :func:`q_distinct_ends` for the relationships counted.
 
         Parameters
         ----------
         session : Session
             The session to count with.
-        rows : Sequence[Row]
-            Rows of :func:`q_mappings`, whose concepts and relationship ids are counted.
-        at_subject : bool
-            Count by the subject of the rows, or by their object if False.
+        edges : Sequence[tuple[int, str, int]]
+            The edges to count for.
+        predicate_ids : frozenset[str]
+            The relationship ids counted.
+        guarded_ids : frozenset[str]
+            The relationship ids counted only where they are not one to one among themselves.
+        concept_filter : ConceptFilter, optional
+            Count only the relationships whose two concepts it selects.
 
         Returns
         -------
-        dict[tuple[int, str], int]
-            The count of each concept and relationship id.
-
-        Notes
-        -----
-        These counts complete the rows of :func:`q_mappings`, which leaves the cardinality out.
-        Counted inside that statement, a concept's relationships are counted again for each of
-        its rows, or the planner joins the counts badly, so the work grows with the square of
-        the mappings of a concept that has many. Counted here, each concept is counted once per
-        batch of rows, so the work grows with the rows.
+        dict[tuple[int, str, int], MappingCardinality]
+            The cardinality of each edge.
         """
-        if not rows:
+        if not edges:
             return {}
-        concepts = {row.subject_id if at_subject else row.object_id for row in rows}
-        predicates = {row.predicate_id for row in rows}
+
+        def count(at_subject: bool) -> dict[int, int]:
+            ends = {row[0] if at_subject else row[2] for row in edges}
+            stmt = q_distinct_ends(ends, at_subject, predicate_ids, guarded_ids, concept_filter)
+            return dict(session.execute(stmt).tuples().all())
+
+        subjects_of, objects_of = count(False), count(True)
         return {
-            (found.concept_id, found.relationship_id): found.n
-            for found in session.execute(q_shared_ends(concepts, predicates, at_subject))
+            (subject_id, predicate_id, object_id): MappingCardinality.of(
+                subjects_of.get(object_id, 0), objects_of.get(subject_id, 0)
+            )
+            for subject_id, predicate_id, object_id in edges
         }
 
     def mapping_predicates(self) -> dict[str, MappingStrength]:
@@ -136,52 +237,6 @@ class MappingsMixin(HierarchyMixin):
                     PredicateSubkind(mapping.predicate_kind, mapping.predicate_subkind)
                 )
             )
-        }
-
-    def standard_mappings(
-        self, concept_ids: Iterable[int], strength: MappingStrength | None = None
-    ) -> dict[int, tuple[int, ...]]:
-        """
-        Find the standard concepts each concept maps to.
-
-        By default only ``Maps to`` is followed, the relationship OMOP defines for
-        standardising, whatever its strength. With a strength, every mapping relationship of
-        that strength is followed instead. The chain ends at a standard concept, so a
-        standard concept maps to none. Only one step is taken from a non-standard concept,
-        see :meth:`standardise`.
-
-        Parameters
-        ----------
-        concept_ids : Iterable[int]
-            Concepts to look up.
-        strength : MappingStrength, optional
-            Follow the mapping relationships of this strength instead of ``Maps to``.
-
-        Returns
-        -------
-        dict[int, tuple[int, ...]]
-            Every requested concept mapped to its standard concepts in ascending order,
-            empty when it has none or is standard itself.
-
-        Raises
-        ------
-        UnknownConceptError
-            If a requested concept does not exist.
-        """
-        followed = (
-            frozenset({MAPS_TO_RELATIONSHIP_ID})
-            if strength is None
-            else frozenset(
-                relationship_id
-                for relationship_id, kind in self.mapping_predicates().items()
-                if kind is strength
-            )
-        )
-        return {
-            concept_id: tuple(other for other in reached if other != concept_id)
-            for concept_id, reached in self.standardise(
-                concept_ids, EdgeFilter(predicate_ids=followed)
-            ).items()
         }
 
     def replacements(self, concept_ids: Iterable[int]) -> dict[int, tuple[int, ...]]:

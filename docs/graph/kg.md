@@ -22,7 +22,7 @@ While the OMOP CDM is stored in a Relational Database Management System (RDBMS),
 * **Flexible Search:** Supports exact matches, fuzzy `ILIKE` searches, and full-text search (bag-of-words) across concept names and synonyms. See [documentation for more information](../reasoning/resolvers.md)
 * **Graph Traversal:** Methods to retrieve `edges`, `relationships`, `parents`, `children`, `ancestors`, `descendants`, `roots`, `leaves` and `singletons`, the `Is a` `closure` and `entailed_relationships` described below, and `ohdsi_ancestry`.
 * **Large inputs and results:** Methods that take concept_ids send them to the database as one parameter, so any number of ids works. `entities`, `roots`, `leaves`, `singletons` and `relationships` without subjects or objects read through a server-side cursor and return generators, so they never hold the whole table in memory.
-* **Standardisation and Mappings:** `standardise` finds the standard concepts a concept stands for, and `mappings` lists the mappings of concepts with their vocabularies and their cardinality, counted from the valid relationships of the same id.
+* **Standardisation and Mappings:** `standardise` finds the standard concepts a concept stands for, `standardisation_groups` adds the role and relationship of each, and the companions (see [Standardisation groups](#standardisation-groups)), `mappings` lists the mappings of concepts with their vocabularies, and `cardinalities` counts the cardinality of relationships from the valid relationships of the same id.
 * **Structural similarity and statistics:** Common ancestors, information content, pairwise similarity and counts, see [Capabilities](#capabilities).
 * **Embeddings:** Nearest concepts, stored vectors and cosine similarity over `omop-emb`, which is optional - see [Embedding Configuration](#embedding-configuration) and the [installation instructions](../usage/installation.md#embedding-rag).
 
@@ -58,7 +58,7 @@ if matches:
 {{ graph_capabilities() }}
 
 * A scope is a `ConceptFilter` that decides which concepts a method reports or counts, see [Scopes](#scopes).
-* `closure`, `entailed_relationships` and `all_entailed_relationships` take `standardise=True`, so that a non-standard concept stands in for the standard concepts it maps to. A stand-in reports the entailed relationships of the standard concepts for itself, and not the mappings. With both subjects and objects, the stand-ins apply to the subjects. A concept that maps to several standard concepts stands in for all of them, and what it reaches is the union of what each reaches. `standardise` lists the standard concepts, and `standard_concept` returns the one or raises when there are several.
+* `closure`, `entailed_relationships` and `all_entailed_relationships` take `standardise=True`, so that a non-standard concept stands in for the standard concepts it maps to. A stand-in reports the entailed relationships of the standard concepts for itself, and not the mappings. With both subjects and objects, the stand-ins apply to the subjects. A concept that maps to several standard concepts stands in for all of them, and what it reaches is the union of what each reaches. `standardise` lists the standard concepts.
 * `entailed_relationships` entails the relationships that generalise and returns the others as stored, first.
 * `search` ranks the matches of the kinds you give, on concept names and then, if asked, synonyms, with the concepts you name as identifiers first.
 
@@ -75,7 +75,7 @@ Every `concept_filter` a method takes is a scope, a membership rule that decides
 
 #### Unknown concepts
 
-The methods that work out a property of the concepts you give them, `closure`, `parents`, `children`, `ancestors`, `descendants`, `ohdsi_ancestry`, `standardise`, `standard_mappings`, `information_content`, the similarity methods and `concept_view`, raise `UnknownConceptError` when a concept does not exist. The error lists every missing id, and `missing_concepts` finds them beforehand. The queries that select rows by id, `relationships`, `edges` and `mappings`, return no rows for an id that does not exist. The oaklib adapter checks its CURIEs once, leaves out those that name no concept and logs them.
+The methods that work out a property of the concepts you give them, `closure`, `parents`, `children`, `ancestors`, `descendants`, `ohdsi_ancestry`, `standardise`, `information_content`, the similarity methods and `concept_view`, raise `UnknownConceptError` when a concept does not exist. The error lists every missing id, and `missing_concepts` finds them beforehand. The queries that select rows by id, `relationships`, `edges` and `mappings`, return no rows for an id that does not exist. The oaklib adapter checks its CURIEs once, leaves out those that name no concept and logs them.
 
 #### Logging
 
@@ -244,3 +244,26 @@ kg = KnowledgeGraph(cdm_session_factory(), emb_config=emb_config)
 | `True` | `False` | `ValueError` at construction as it is invalid combination |
 | `False` | any | Log at INFO and skip missing concepts in scoring |
 | `True` | `True` | Compute embeddings, persist to DB, then score |
+
+### Standardisation groups
+
+`standardisation_groups` returns, for each concept, a `StandardisationGroup` of `GroupEntry` rows, each with the concept reached, the relationship that reached it and its `GroupRole`:
+
+| Role | Concept |
+|---|---|
+| `TARGET` | the end of a `Maps to` that is standard, or the concept itself when it is standard |
+| `FALLBACK` | the standard end of another edge of the filter, such as `Concept replaced by`, only when there is no target |
+| `COMPANION` | the end of a companion of `Maps to`, such as `Maps to value` (see [Classification of Edges](edges.md)) |
+
+```python
+group = kg.standardisation_groups([4310250])[4310250]  # SNOMED Ex-smoker
+group.targets  # (903651, 1340204), what standardise returns
+group.companions  # (GroupEntry(COMPANION, 903657, 'Maps to value'),), Cigarette smoker
+```
+
+* A companion is never a target. A target says what the source is, and a companion says something about it.
+* Companions are listed next to the targets and never paired with one, because OMOP stores each as its own edge from the source. A source with several targets and a companion does not say which target the companion goes with.
+* The companions are read with the validity, date and domain conditions of the `EdgeFilter`, and only when it follows `Maps to`. With `within_domain=True` a target or companion in another domain is left out, so a source that maps to several concepts can keep only some of them.
+* A concept with a companion and no target has a group without standard concepts, and `standardise` returns nothing for it.
+* `companions` reads the companions alone.
+* `mappings` and `cardinalities` take a `concept_filter`. An edge is listed, or counted in the cardinality, only when the filter selects both of its concepts. Without one every stored edge counts.

@@ -34,9 +34,14 @@ CLASSIFICATION = pd.DataFrame(
 
 
 def _mapping(
-    *rows: tuple[str, tuple[str, str, str | None]], generalising: tuple[str, ...] = ()
+    *rows: tuple[str, tuple[str, str, str | None]],
+    generalising: tuple[str, ...] = (),
+    companions: dict[str, str] | None = None,
 ) -> pd.DataFrame:
-    records = [(rid, RELATIONSHIPS[rid][0], *kind, rid in generalising) for rid, kind in rows]
+    records = [
+        (rid, RELATIONSHIPS[rid][0], *kind, rid in generalising, (companions or {}).get(rid))
+        for rid, kind in rows
+    ]
     return pd.DataFrame(
         records,
         columns=[
@@ -46,6 +51,7 @@ def _mapping(
             "predicate_subkind",
             "direction",
             "generalises",
+            "companion_of",
         ],
     )
 
@@ -333,3 +339,54 @@ def test_the_command_prints_a_classification_error_and_exits_without_a_traceback
     assert result.exit_code == 1
     assert "predicate_mapping.csv is invalid" in result.output
     assert "Traceback" not in result.output
+
+
+def test_the_companion_of_column_is_read_and_defaults_to_none(tmp_path):
+    _write(
+        tmp_path,
+        "Identity,Near equivalence,d,s,i\nAssociation,Value mapping,d,s,i\n",
+        "class,subclass,r_id,r_name,companion_of\n"
+        "Identity,Near equivalence,Maps to,Maps to,\n"
+        "Association,Value mapping,Maps to value,Maps to value,Maps to\n",
+    )
+
+    _, mapping = read_classification_files(tmp_path)
+
+    assert pd.isna(mapping["companion_of"].tolist()[0])
+    assert mapping["companion_of"].tolist()[1] == "Maps to"
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        (
+            "Association,Value mapping,Maps to value,Maps to value,Maps to\n",
+            "companion_of has no row in the mapping: \\['Maps to value'\\]",
+        ),
+        (
+            (
+                "Identity,Near equivalence,Maps to,Maps to,\n"
+                "Identity,Near equivalence,Mapped from,Mapped from,Maps to\n"
+            ),
+            "outside Value mapping with a companion_of: \\['Mapped from'\\]",
+        ),
+    ],
+)
+def test_a_companion_names_a_classified_relationship_and_is_a_value_mapping(
+    tmp_path, rows, message
+):
+    _write(
+        tmp_path,
+        "Identity,Near equivalence,d,s,i\nAssociation,Value mapping,d,s,i\n",
+        "class,subclass,r_id,r_name,companion_of\n" + rows,
+    )
+
+    with pytest.raises(ClassificationDataError, match=message):
+        read_classification_files(tmp_path)
+
+
+def test_a_companion_of_a_relationship_missing_from_the_cdm_is_rejected():
+    mapping = _mapping(("Is a", UP), ("Subsumes", DOWN), companions={"Is a": "Unknown"})
+
+    with pytest.raises(ClassificationDataError, match="'Is a' is a companion of 'Unknown'"):
+        _check(mapping)

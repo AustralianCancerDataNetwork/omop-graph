@@ -21,6 +21,8 @@ from typing import NamedTuple
 from omop_alchemy.cdm.model import normalised_flag
 from sqlalchemy import Row
 
+from .edges import MappingStrength
+
 
 @dataclass(frozen=True)
 class VocabularyView:
@@ -96,6 +98,23 @@ class MappingCardinality(StrEnum):
         return cls(f"{side(subjects_of_object)}:{side(objects_of_subject)}")
 
 
+class HeldMapping(NamedTuple):
+    """
+    The strength a mapping holds among all the mappings of its concepts, and its cardinality.
+
+    Attributes
+    ----------
+    strength : MappingStrength
+        The strength of its relationship, except that an exact equivalence that is not one
+        to one over all the exact equivalence relationships holds as close.
+    cardinality : MappingCardinality
+        Counted over the mappings that hold the same strength.
+    """
+
+    strength: MappingStrength
+    cardinality: MappingCardinality
+
+
 @dataclass(frozen=True)
 class MappingView:
     """
@@ -123,9 +142,6 @@ class MappingView:
         The name of the subject concept.
     object_name : str
         The name of the object concept.
-    cardinality : MappingCardinality
-        Counted from the valid relationships of the same id in the connected database, so
-        on a subset of the CDM it is relative to the rows that subset holds.
     """
 
     subject_id: int
@@ -138,12 +154,91 @@ class MappingView:
     object_code: str
     subject_name: str
     object_name: str
-    cardinality: MappingCardinality
 
     @property
     def codes(self) -> tuple[tuple[str, str], tuple[str, str]]:
         """The ``(vocabulary_id, concept_code)`` of the subject and of the object."""
         return (self.subject_source, self.subject_code), (self.object_source, self.object_code)
+
+
+class GroupRole(StrEnum):
+    """
+    The part a concept plays in the standardisation group of another concept.
+
+    A target is a standard concept the concept stands for: the end of a ``Maps to``, or the
+    concept itself when it is standard. A fallback is a standard concept at the end of
+    another edge of the filter, read only when the concept has no target. A companion is
+    the end of a relationship classified as a companion of ``Maps to``, such as
+    ``Maps to value``. It says something about the concept and is not a concept it stands
+    for.
+    """
+
+    TARGET = "target"
+    FALLBACK = "fallback"
+    COMPANION = "companion"
+
+
+@dataclass(frozen=True)
+class GroupEntry:
+    """
+    A concept of a standardisation group, with the relationship that reached it.
+
+    Parameters
+    ----------
+    role : GroupRole
+        The part the concept plays in the group.
+    concept_id : int
+        The concept reached.
+    predicate_id : str, optional
+        The relationship from the grouped concept to this one, None for a standard concept
+        that stands for itself.
+    """
+
+    role: GroupRole
+    concept_id: int
+    predicate_id: str | None
+
+    def sort_key(self) -> tuple[int, int, str]:
+        """Order entries by role as GroupRole lists them, then by concept_id and relationship."""
+        return list(GroupRole).index(self.role), self.concept_id, self.predicate_id or ""
+
+
+@dataclass(frozen=True)
+class StandardisationGroup:
+    """
+    What one concept standardises to: its targets, or its fallbacks, and its companions.
+
+    The data does not say which target a companion goes with, so companions are listed
+    next to the targets and never paired with one.
+
+    Parameters
+    ----------
+    concept_id : int
+        The concept standardised.
+    entries : tuple[GroupEntry, ...]
+        One per edge, ordered by role, concept_id and relationship.
+    """
+
+    concept_id: int
+    entries: tuple[GroupEntry, ...]
+
+    @property
+    def targets(self) -> tuple[int, ...]:
+        """The standard concepts the concept stands for, by concept_id. Its fallbacks if it has no target."""
+        return tuple(
+            sorted(
+                {
+                    entry.concept_id
+                    for entry in self.entries
+                    if entry.role is not GroupRole.COMPANION
+                }
+            )
+        )
+
+    @property
+    def companions(self) -> tuple[GroupEntry, ...]:
+        """The companion entries."""
+        return tuple(entry for entry in self.entries if entry.role is GroupRole.COMPANION)
 
 
 class Standardness(Enum):

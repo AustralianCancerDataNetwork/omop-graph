@@ -18,7 +18,11 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.oaklib_interface.base import OMOPBaseInterface
 from omop_graph.oaklib_interface.unsupported import unsupported
-from omop_graph.reasoning.grounding import GroundingConstraints, ground_term
+from omop_graph.reasoning.grounding import (
+    GroundingConstraints,
+    ground_term,
+    ranked_standard_concepts,
+)
 from omop_graph.reasoning.resolvers.resolver_pipeline import ResolverPipeline
 
 logger = logging.getLogger(__name__)
@@ -175,12 +179,14 @@ class OMOPTextAnnotatorInterface(OMOPBaseInterface, TextAnnotatorInterface):
                 term for term in text.split() if term not in configuration.token_exclusion_list
             )
 
-        grounded = ground_term(
-            resolver_pipeline=ResolverPipeline.with_all_resolvers(),
-            kg=self.kg,
-            query=text,
-            constraints=constraints,
-            query_embedding=query_embedding,
+        grounded = ranked_standard_concepts(
+            ground_term(
+                resolver_pipeline=ResolverPipeline.with_all_resolvers(),
+                kg=self.kg,
+                query=text,
+                constraints=constraints,
+                query_embedding=query_embedding,
+            )
         )
 
         if not grounded:

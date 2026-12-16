@@ -121,14 +121,15 @@ adapter.ancestors("OMOP:258369", predicates=["rdfs:subClassOf", "OMOP_REL:Has%20
 
 | OMOP relationship | SSSOM predicate |
 | --- | --- |
-| Identity, exact equivalence (`SNOMED - LOINC eq`, the relationships OMOP tags as equivalent) | `skos:exactMatch` when one to one, otherwise `skos:closeMatch` |
+| Identity, exact equivalence (`SNOMED - LOINC eq`, the relationships OMOP tags as equivalent) | `skos:exactMatch` when one to one over all of them, otherwise `skos:closeMatch` |
 | Identity, near equivalence (`Maps to`, `Mapped from`, `Has standard brand`) | `skos:closeMatch` |
 | Association, mapping (`ICDO - SNOMED`) | `skos:relatedMatch` |
 | Concept `vocabulary_id` and `concept_code` | `oio:hasDbXref` |
 
 * `Maps to` is a close match even when it is one to one. It says which standard concept stands for the non-standard concept, and that concept is often broader or narrower than it.
 * Version lineage such as `Concept replaced by` is not a mapping, and neither is a concept mapped to itself or the value family such as `Maps to value`, which only completes a `Maps to`.
-* Every mapping states its `mapping_cardinality`, `1:1`, `1:n`, `n:1` or `n:n`. It is counted from the valid relationships of the same id in the connected database, so on a subset of the CDM it is relative to the rows that subset holds. A concept that maps to several concepts, or shares its target with others, is not equivalent to one of them alone, so only a `1:1` mapping is `skos:exactMatch`.
+* `skos:exactMatch` is transitive, so a concept exact to two concepts would make them exact to each other. An exact equivalence is therefore `skos:exactMatch` only when its subject has one object and its object one subject over all the exact equivalence relationships together, each pair counted once. RxNorm 40160975 has `RxNorm - SNOMED eq` and `RxNorm - VAProd eq`, one to one under each, so both are `skos:closeMatch`.
+* Every mapping states its `mapping_cardinality`, `1:1`, `1:n`, `n:1` or `n:n`, and its `cardinality_scope` is `predicate_id`: it is counted over the valid mappings written with the same SKOS predicate, each pair once. The `skos:closeMatch` of a concept are its near equivalences and its exact equivalences that are not one to one. The counts come from the connected database, so on a subset of the CDM they are relative to the rows that subset holds. Written to a file, sssom moves the scope to the header, since every mapping has the same one.
 * Each mapping is labelled with the names of its two concepts, so `runoak normalize` prints them. A cross-reference is labelled with the concept only, since its object is a `vocabulary_id:concept_code`.
 * OMOP stores each pair in both directions, so a standard concept has a mapping to every source concept that maps to it. Without concepts, `sssom_mappings` lists both directions of each pair.
 * The justification is `semapv:UnspecifiedMatching`, since OMOP does not record how a mapping was made. The date is when the relationship became valid, and is left out when it is Athena's placeholder `1970-01-01`. The comment names the OMOP relationship. The `subject_source` and `object_source` are the CURIEs of the vocabulary concepts of the two vocabularies, as `ontologies` lists them.

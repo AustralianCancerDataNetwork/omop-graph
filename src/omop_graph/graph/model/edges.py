@@ -17,7 +17,7 @@ Supported Relationships (``PredicateKind``)
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum, StrEnum
 
@@ -122,6 +122,9 @@ SUBSUMES_FILTER = EdgeFilter(predicate_ids=frozenset({SUBSUMES_RELATIONSHIP_ID})
 IDENTITY_FILTER = EdgeFilter(predicate_kinds=frozenset({PredicateKind.IDENTITY}))
 """Selects the active identity edges, such as ``Maps to``."""
 
+GROUNDING_FILTER = replace(IDENTITY_FILTER, within_domain=True)
+"""Selects the active identity edges between concepts of one domain, which grounding follows."""
+
 
 @dataclass(frozen=True)
 class EdgeView:
@@ -210,6 +213,8 @@ class Predicate:
         Whether a stored ``A R B`` also holds as ``A R C`` for each ``Is a`` ancestor ``C``
         of ``B``. Set for attribute, composition and association relationships such as
         ``Has finding site``, and for the upward taxonomic relationships such as ``Is a``.
+    companion_of : str, optional
+        The relationship this one adds to, such as ``Maps to`` for ``Maps to value``.
     """
 
     relationship_id: str
@@ -219,6 +224,7 @@ class Predicate:
     predicate_subkind: str
     direction: HierarchyDirection | None
     generalises: bool
+    companion_of: str | None = None
 
     @property
     def mapping_strength(self) -> MappingStrength | None:
