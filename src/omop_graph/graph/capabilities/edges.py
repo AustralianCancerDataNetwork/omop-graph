@@ -125,11 +125,8 @@ class EdgesMixin(PredicatesMixin):
         """
         with self.session_factory() as session:
             edges = tuple(
-                self.iter_edges(
-                    session=session,
-                    concept_ids=concept_ids,
-                    direction=direction,
-                    edge_filter=edge_filter,
+                self._edge_views(
+                    session, concept_ids, direction, edge_filter, ordered=False, batched=False
                 )
             )
         return edges
@@ -150,6 +147,9 @@ class EdgesMixin(PredicatesMixin):
         and relationship ID, making results reproducible. If ``ordered=False``, row order is unspecified and may
         differ between runs and backends.
 
+        On dialects with server-side cursors the rows are fetched in batches, so a consumer that
+        stops early, as ``traverse`` does at ``max_nodes``, does not read the remaining rows.
+
         Parameters
         ----------
         session : Session
@@ -168,6 +168,44 @@ class EdgesMixin(PredicatesMixin):
         EdgeView
             The classified edges.
         """
+        yield from self._edge_views(
+            session, concept_ids, direction, edge_filter, ordered=ordered, batched=True
+        )
+
+    def _edge_views(
+        self,
+        session: Session,
+        concept_ids: int | Iterable[int],
+        direction: Literal["in", "out"],
+        edge_filter: EdgeFilter | None,
+        *,
+        ordered: bool,
+        batched: bool,
+    ) -> Generator[EdgeView, None, None]:
+        """
+        Yield the classified edges of concept_ids, fetching their rows in batches if ``batched``.
+
+        Parameters
+        ----------
+        session : Session
+            The session to read on.
+        concept_ids : int | Iterable[int]
+            The concepts the edges start from or end at, however many.
+        direction : Literal["in", "out"]
+            ``out`` for the edges that start at the concepts, ``in`` for those that end there.
+        edge_filter : EdgeFilter | None
+            Which edges to return, as in :meth:`edges`.
+        ordered : bool
+            If True, order the edges.
+        batched : bool
+            If True, fetch the rows in batches, which costs more than a plain fetch for a small
+            result.
+
+        Yields
+        ------
+        EdgeView
+            The classified edges.
+        """
         resolved = self._resolve_edge_filter(edge_filter)
         if resolved is None:
             return
@@ -180,7 +218,7 @@ class EdgesMixin(PredicatesMixin):
             detailed=True,
             ordered=ordered,
         )
-        for row in session.execute(stmt):
+        for row in session.execute(stream(stmt) if batched else stmt):
             if (edge := self._edge_view(row)) is not None:
                 yield edge
 
