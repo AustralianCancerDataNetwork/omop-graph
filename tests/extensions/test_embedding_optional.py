@@ -11,7 +11,6 @@ from fixtures.embedding_store import sqlite_vec_reader
 from fixtures.helpers import resolved_model
 from omop_alchemy.cdm.query import ConceptFilter
 from omop_emb import MetricType
-from omop_emb.utils.embedding_utils import EmbeddingConceptFilter
 
 from omop_graph.graph.capabilities import embeddings as emb_module
 from omop_graph.graph.capabilities.embeddings import (
@@ -23,7 +22,6 @@ from omop_graph.graph.capabilities.embeddings import (
     KnowledgeGraphEmbeddingConfiguration,
     MissingEmbeddingError,
     MissingExtensionError,
-    embedding_filter,
 )
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.matches import LabelMatchKind
@@ -180,37 +178,6 @@ class TestEmbeddingConfigurationValidation:
 # the KG methods over a fake interface
 
 
-def test_the_scope_becomes_the_embedding_filter() -> None:
-    concept_filter = ConceptFilter(
-        concept_ids=(1, 2),
-        domains=("Condition",),
-        vocabularies=("SNOMED",),
-        require_standard=True,
-        require_active=True,
-        limit=9,
-    )
-
-    assert embedding_filter(concept_filter) == EmbeddingConceptFilter(
-        concept_ids=(1, 2),
-        domains=("Condition",),
-        vocabularies=("SNOMED",),
-        require_standard=True,
-        require_active=True,
-    )
-
-
-def test_classification_concepts_are_not_passed_to_the_embedding_filter() -> None:
-    translated = embedding_filter(ConceptFilter(require_standard=True, include_classification=True))
-
-    assert translated == EmbeddingConceptFilter(require_standard=True)
-
-
-def test_requiring_classification_alone_leaves_the_embedding_filter_open() -> None:
-    assert embedding_filter(ConceptFilter(include_classification=True)) == (
-        EmbeddingConceptFilter()
-    )
-
-
 def _registered_interface() -> Mock:
     interface = Mock()
     interface.is_model_registered.return_value = True
@@ -230,8 +197,21 @@ def test_the_nearest_concepts_of_a_vector_are_those_of_its_one_query() -> None:
     call = interface.get_nearest_concepts.call_args
     assert call.args[0].shape == (1, 3)
     assert call.kwargs["k"] == 5
-    assert call.kwargs["concept_filter"].domains == ("Condition",)
-    assert not hasattr(call.kwargs["concept_filter"], "limit")
+    assert call.kwargs["concept_filter"] == ConceptFilter(domains=("Condition",))
+
+
+def test_the_scope_reaches_the_store_with_its_classification_flag() -> None:
+    interface = _registered_interface()
+    interface.get_nearest_concepts.return_value = (("near",),)
+    interface.get_similar_concepts.return_value = (("similar",),)
+    kg = _bare_graph(_configuration(), interface)
+    scope = ConceptFilter(require_standard=True, include_classification=True)
+
+    kg.nearest_concepts(np.zeros(3, dtype=np.float32), concept_filter=scope)
+    kg.nearest_concepts(196653, concept_filter=scope)
+
+    assert interface.get_nearest_concepts.call_args.kwargs["concept_filter"] is scope
+    assert interface.get_similar_concepts.call_args.kwargs["concept_filter"] is scope
 
 
 def test_a_concept_id_is_searched_through_its_stored_vector() -> None:
@@ -484,6 +464,26 @@ def test_embedding_resolver_passes_its_limit_as_k_and_its_concept_filter_as_the_
     call = kg.nearest_concepts.call_args
     assert call.kwargs["k"] == 5
     assert call.kwargs["concept_filter"] == scope
+
+
+def test_embedding_resolver_hands_the_store_a_scope_that_requires_active_concepts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(resolvers_ext, "HAS_OMOP_EMB", True)
+    interface = _registered_interface()
+    interface.get_nearest_concepts.return_value = ((),)
+    kg = _bare_graph(_configuration(), interface)
+    monkeypatch.setattr(kg, "concept_views", Mock(return_value=()), raising=False)
+
+    resolvers_ext.EmbeddingResolver().get_matches(
+        kg=kg,
+        query="kidney cancer",
+        concept_filter=ConceptFilter(require_active=True),
+        limit=5,
+        query_embedding=np.zeros((1, 3), dtype=np.float32),
+    )
+
+    assert interface.get_nearest_concepts.call_args.kwargs["concept_filter"].require_active is True
 
 
 def test_embedding_resolver_returns_nothing_without_a_store_or_a_registered_model(

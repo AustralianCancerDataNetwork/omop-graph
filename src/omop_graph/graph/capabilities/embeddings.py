@@ -34,7 +34,6 @@ if TYPE_CHECKING:
         MetricType,
         NearestConceptMatch,
     )
-    from omop_emb.utils.embedding_utils import EmbeddingConceptFilter
 
 logger = logging.getLogger(__name__)
 
@@ -244,35 +243,6 @@ def requires_embedding_writer[S: EmbeddingsMixin, **P, R](
     return guarded
 
 
-def embedding_filter(concept_filter: ConceptFilter) -> EmbeddingConceptFilter:
-    """
-    Translate a concept scope into the filter that omop-emb applies during retrieval.
-
-    omop-emb can require standard concepts but has no flag for classification concepts, so
-    ``include_classification`` is not passed on. A scope that requires standard concepts
-    retrieves standard concepts only, which are the valid mapping targets.
-
-    Parameters
-    ----------
-    concept_filter : ConceptFilter
-        The scope to translate.
-
-    Returns
-    -------
-    EmbeddingConceptFilter
-        The filter for omop-emb.
-    """
-    from omop_emb.utils.embedding_utils import EmbeddingConceptFilter
-
-    return EmbeddingConceptFilter(
-        concept_ids=concept_filter.concept_ids,
-        domains=concept_filter.domains,
-        vocabularies=concept_filter.vocabularies,
-        require_standard=concept_filter.require_standard,
-        require_active=concept_filter.require_active,
-    )
-
-
 class EmbeddingsMixin(GraphCore):
     """
     Nearest concepts and similarity over the stored concept embeddings.
@@ -451,15 +421,11 @@ class EmbeddingsMixin(GraphCore):
             query = self.embed_text(query)
         reader = self._registered()
         if isinstance(query, int | np.integer):
-            return reader.get_similar_concepts(
-                int(query), k, concept_filter=embedding_filter(concept_filter)
-            )[0]
+            return reader.get_similar_concepts(int(query), k, concept_filter=concept_filter)[0]
         vector = np.atleast_2d(query)
         if vector.shape[0] != 1:
             raise ValueError(f"nearest_concepts takes one query vector, got {vector.shape[0]}.")
-        return reader.get_nearest_concepts(
-            vector, concept_filter=embedding_filter(concept_filter), k=k
-        )[0]
+        return reader.get_nearest_concepts(vector, concept_filter=concept_filter, k=k)[0]
 
     @requires_embeddings
     def concept_embeddings(self, concept_ids: Iterable[int]) -> dict[int, np.ndarray]:
@@ -488,8 +454,6 @@ class EmbeddingsMixin(GraphCore):
         The store raises for a requested concept without a vector, so the vectors are only
         requested for the concepts this lookup returns.
         """
-        from omop_emb.utils.embedding_utils import EmbeddingConceptFilter
-
         ids = tuple(dict.fromkeys(concept_ids))
         if not ids:
             return ()
@@ -498,7 +462,7 @@ class EmbeddingsMixin(GraphCore):
         for batch in self.batches(ids):
             stored |= interface.backend.get_stored_concept_ids(
                 model_name=interface.canonical_model_name,
-                concept_filter=EmbeddingConceptFilter(concept_ids=batch),
+                concept_filter=ConceptFilter(concept_ids=batch),
             )
         return tuple(concept_id for concept_id in ids if concept_id in stored)
 

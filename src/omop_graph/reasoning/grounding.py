@@ -55,7 +55,8 @@ class GroundingConstraints:
         trades disambiguation power for coverage. Results are ranked by relevance
         and identity-hop distance only, not by proximity to a known hierarchy branch.
     concept_filter : ConceptFilter, optional
-        Domain and Vocabulary restrictions for the initial resolution phase.
+        Limits the candidates of every resolver tier through all of its fields.
+        It is not applied to the standard concepts reached from them.
     max_depth : int, optional
         With ``parent_ids``, the maximum ``concept_ancestor`` distance between a
         standard concept and a parent. Without it, the maximum number of identity hops
