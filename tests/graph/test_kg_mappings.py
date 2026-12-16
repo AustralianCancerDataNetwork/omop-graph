@@ -31,7 +31,6 @@ from fixtures.mappings_cdm import (
     REPLACED,
     SOURCE_ICD,
     SOURCE_READ,
-    SPACED,
     SPLIT_A,
     SPLIT_B,
     SPLIT_SOURCE,
@@ -41,7 +40,6 @@ from fixtures.mappings_cdm import (
 from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.extensions.relationship_classification import PredicateKind, PredicateSubkind
-from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import ClosureMode, EdgeFilter, MappingStrength
 from omop_graph.graph.model.nodes import HeldMapping, MappingCardinality
@@ -160,6 +158,11 @@ def test_a_close_mapping_is_counted_with_the_exact_ones_that_hold_as_close(kg) -
     }
 
 
+def test_a_relationship_that_is_no_mapping_holds_no_strength(kg) -> None:
+    with pytest.raises(ValueError, match="Concept replaced by"):
+        kg.held_mappings([(REPLACED, "Concept replaced by", STANDARD)])
+
+
 def test_an_edge_with_both_ends_in_the_source_is_listed_once(kg) -> None:
     brand_names = EdgeFilter(predicate_ids=frozenset({"Brand name of", "Has brand name"}))
 
@@ -201,31 +204,6 @@ def test_the_mapping_predicates_are_those_classified_as_mappings(kg) -> None:
         "ICDO - SNOMED": MappingStrength.RELATED,
         "SNOMED - ICDO": MappingStrength.RELATED,
     }
-
-
-def test_a_non_standard_concept_maps_to_the_standard_concepts_by_maps_to(kg) -> None:
-    assert kg.standard_mappings([SOURCE_ICD, SOURCE_READ, SPACED]) == {
-        SOURCE_ICD: (STANDARD,),
-        SOURCE_READ: (STANDARD,),
-        SPACED: (STANDARD,),
-    }
-
-
-def test_a_standard_concept_and_an_unmapped_one_map_to_nothing(kg) -> None:
-    assert kg.standard_mappings([STANDARD, INGREDIENT]) == {STANDARD: (), INGREDIENT: ()}
-
-
-def test_mappings_are_not_worked_out_for_a_concept_that_does_not_exist(kg) -> None:
-    with pytest.raises(UnknownConceptError) as raised:
-        kg.standard_mappings([STANDARD, 999999, 999998])
-
-    assert raised.value.concept_ids == (999999, 999998)
-
-
-def test_the_strength_chooses_which_mappings_are_followed(kg) -> None:
-    assert kg.standard_mappings([BRAND]) == {BRAND: ()}
-    assert kg.standard_mappings([BRAND], MappingStrength.CLOSE) == {BRAND: (INGREDIENT,)}
-    assert kg.standard_mappings([ICDO], MappingStrength.RELATED) == {ICDO: (STANDARD,)}
 
 
 def test_a_concept_has_the_concepts_that_replace_it(kg) -> None:

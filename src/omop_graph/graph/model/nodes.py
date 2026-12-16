@@ -97,11 +97,6 @@ class MappingCardinality(StrEnum):
 
         return cls(f"{side(subjects_of_object)}:{side(objects_of_subject)}")
 
-    @property
-    def splits(self) -> bool:
-        """Whether the subject maps to several objects, so the second number is ``n``."""
-        return self in (MappingCardinality.ONE_TO_MANY, MappingCardinality.MANY_TO_MANY)
-
 
 class HeldMapping(NamedTuple):
     """

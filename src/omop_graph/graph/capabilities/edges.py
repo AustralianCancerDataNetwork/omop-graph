@@ -232,6 +232,26 @@ class EdgesMixin(PredicatesMixin):
             predicate_subkind=mapping.predicate_subkind,
         )
 
+    def selected_relationships(self, edge_filter: EdgeFilter | None) -> frozenset[str]:
+        """
+        The classified relationships edge_filter selects.
+
+        Parameters
+        ----------
+        edge_filter : EdgeFilter, optional
+            The filter. None selects every classified relationship.
+
+        Returns
+        -------
+        frozenset[str]
+            The relationship ids, empty when it selects none.
+        """
+        resolved = self._resolve_edge_filter(edge_filter)
+        if resolved is None:
+            return frozenset()
+        classified = frozenset(self._relationship_mapping)
+        return classified if resolved.predicate_ids is None else classified & resolved.predicate_ids
+
     def _resolve_edge_filter(self, edge_filter: EdgeFilter | None) -> EdgeFilter | None:
         """Fold the kind and subkind fields of edge_filter into ``predicate_ids``.
 

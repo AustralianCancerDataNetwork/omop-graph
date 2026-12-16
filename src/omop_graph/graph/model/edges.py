@@ -17,7 +17,7 @@ Supported Relationships (``PredicateKind``)
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum, StrEnum
 
@@ -121,6 +121,9 @@ SUBSUMES_FILTER = EdgeFilter(predicate_ids=frozenset({SUBSUMES_RELATIONSHIP_ID})
 
 IDENTITY_FILTER = EdgeFilter(predicate_kinds=frozenset({PredicateKind.IDENTITY}))
 """Selects the active identity edges, such as ``Maps to``."""
+
+GROUNDING_FILTER = replace(IDENTITY_FILTER, within_domain=True)
+"""Selects the active identity edges between concepts of one domain, which grounding follows."""
 
 
 @dataclass(frozen=True)

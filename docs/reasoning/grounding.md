@@ -28,8 +28,9 @@ To accelerate the grounding to standard concepts, `omop-graph` makes use of:
 2.  **Resolve**: Use the [`ResolverPipeline`](resolvers.md) to find any concepts (Standard or Non-Standard) matching the text.
 3.  **Anchor**: For each candidate, find the nearest **Standard Concept**. This is required for Step 4, as `concept_ancestor` only holds standard and classification concepts.
     - If the candidate is already Standard, the hop count is 0.
-    - If Non-Standard, follow `IDENTITY` relationship to the next standard concept.
-    - With `parent_ids`, a standard concept that descends from none of them is followed on through its identity edges, so a deprecated standard concept reaches its replacement. `find_standard_paths` takes a `through` filter for the concepts the search continues from. It selects every standard and classification concept by default, valid or not, and a candidate is always walked from.
+    - If Non-Standard, step to the standard concepts it stands for, by the rule of `standardise`: its standard `Maps to` targets, or without those, the standard ends of its other identity edges as fallbacks. Each result keeps its `role` and the `predicate_id` of the step.
+    - Only a concept without a standard concept is walked on, to the concepts at the end of its edges that `through` selects. By default that is a classification concept.
+    - With `parent_ids`, a standard concept that descends from none of them is dropped.
     - All candidates are searched together, one wave of edges at a time. Each wave reads its relationships, concepts and ancestors in single queries, so the queries made depend on the number of waves and not on the number of candidates.
 4.  **Verify**: Check the `concept_ancestor` table to see if the Standard Anchor is a descendant of the required `parent_ids`. 
     - Requires [`GroundingConstraints`](#grounding-constraints) for accurate grounding/verification
@@ -49,7 +50,8 @@ Each check answers a different question. Lexical plausibility, whether the text 
 | `parent_ids` | `tuple[int, ...] \| None` | required | Only accept candidates that are descendants of these concept_ids (hierarchy validation via `concept_ancestor`). With `None` grounding runs unconstrained: candidates are standardised through identity edges but not checked against a hierarchy, which gives coverage but less disambiguation. |
 | `concept_filter` | `ConceptFilter \| None` | required | Filters applied to the initial resolver query (concept_ids, domain, vocabulary and standard/active flags). |
 | `max_depth` | `int` | `6` | With `parent_ids`, the largest `concept_ancestor` distance between a standard concept and a parent, and the identity hops to the standard concept are not capped. Without `parent_ids`, the largest number of identity hops from the candidate to a standard concept. |
-| `edge_filter` | `EdgeFilter` | `GROUNDING_FILTER` | The edges followed from a candidate to its standard concepts, and the validity, date and domain conditions its companions are read with. The default follows the active identity edges within one domain. With `within_domain=False` a candidate keeps its standard concepts and companions in other domains. A relationship outside Identity, such as `Concept poss_eq to`, is followed only when named here. |
+| `edge_filter` | `EdgeFilter` | `GROUNDING_FILTER` | The edges followed from a candidate to its standard concepts, and the validity, date and domain conditions its companions are read with. The default follows the active identity edges within one domain. With `within_domain=False` a candidate keeps its standard concepts and companions in other domains. It may select only identity relationships, since scoring currently treats every relationship the same. |
+| `through` | `ConceptFilter` | `ANY_STANDARD_CONCEPTS` | The concepts without a standard concept that the search continues from. The default continues only from classification concepts. |
 
 ### ConceptFilter
 

@@ -12,7 +12,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
-from omop_graph.graph.model.nodes import ConceptView
+from omop_graph.graph.model.nodes import ConceptView, GroupRole
 from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS
 from omop_graph.graph.paths import DEFAULT_PATH_FILTER, Node
 from omop_graph.reasoning.resolvers import CandidateHit
@@ -37,11 +37,17 @@ class QueueItem:
         Position in the search's candidates of the candidate this item was reached from.
     iterations : int
         The number of edges walked from the candidate.
+    role : GroupRole
+        How the last step reached the concept, see :meth:`KnowledgeGraph.standardise`.
+    predicate_id : str, optional
+        The relationship of the last step, None for the candidate itself.
     """
 
     node: Node
     candidate_index: int
     iterations: int = 0
+    role: GroupRole = GroupRole.TARGET
+    predicate_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,10 @@ class StandardConcept:
     identity_hops : int, default 0
         The number of edges walked from the original candidate to reach this concept.
         Not used in scoring as of now.
+    role : GroupRole
+        Whether the last step reached it as a target or a fallback.
+    predicate_id : str, optional
+        The relationship of the last step, None when the candidate is standard itself.
     """
 
     concept_id: int
@@ -89,6 +99,8 @@ class StandardConcept:
     match_kind: LabelMatchKind
     synonym: bool
     identity_hops: int = 0
+    role: GroupRole = GroupRole.TARGET
+    predicate_id: str | None = None
 
 
 def _passing(kg: KnowledgeGraph, through: ConceptFilter, concept_ids: set[int]) -> set[int]:
@@ -119,8 +131,10 @@ def find_standard_paths(
 
     Performs a breadth-first search from all candidates at once, with the same cost for
     every edge. Each wave takes the whole queue, and reads the edges, concepts and ancestors
-    of the whole wave in single queries. Non-standard concepts are expanded by following
-    their outgoing edges to standard concepts.
+    of the whole wave in single queries. A concept that is not standard steps to the standard
+    concepts it stands for, by the rule of :meth:`KnowledgeGraph.standardise`. Only when it
+    has none does the search continue to the concepts at the end of its edges that through
+    selects. A standard concept is never expanded.
 
     Notes
     -----
@@ -128,9 +142,7 @@ def find_standard_paths(
 
     1. When ``targets`` is provided, the standard concepts of each wave are checked against
     the targets with one batched concept_ancestor query. Standard concepts that satisfy at
-    least one target ancestor constraint are recorded and not expanded further, preventing
-    dilution by more distant concepts. Standard concepts with no ancestry match are expanded
-    further (e.g. deprecated-standard -> replacement-standard chains).
+    least one target ancestor constraint are recorded, and the others are dropped.
 
     2. When ``targets`` is None or empty, there is no ancestor to verify against: the
     first standard concept reached on each branch is accepted directly and not expanded
@@ -154,12 +166,9 @@ def find_standard_paths(
         in the grounding pipeline restrict it to ``PredicateKind.IDENTITY``, limiting
         traversal to Maps-to relationships between non-standard and standard concepts.
     through : ConceptFilter
-        The concept_ids the search may continue from, besides the candidate it starts at.
-        A standard concept_id that through does not select can still be found, but the
-        search does not continue from it. A concept_id that is not standard ends a branch
-        unless through selects it. The default is every standard and classification
-        concept_id, active or not, so the search continues from a deprecated standard
-        concept_id to the one that replaces it.
+        The concept_ids without a standard concept that the search may continue from,
+        besides the candidate it starts at. The default selects the standard and
+        classification concept_ids, so it continues only from classification concept_ids.
     max_depth : int
         Maximum min_levels_of_separation permitted in the concept_ancestor check when
         ``targets`` is given, or maximum identity-hop count permitted when ``targets``
@@ -224,6 +233,8 @@ def find_standard_paths(
             match_kind=candidate.match_kind,
             synonym=candidate.synonym,
             identity_hops=item.iterations,
+            role=item.role,
+            predicate_id=item.predicate_id,
         )
 
     while queue:
@@ -242,17 +253,11 @@ def find_standard_paths(
             multi_ancestors = kg.get_potential_ancestors_batch(
                 tuple({item.node.concept_id for item in standard_items}), targets
             )
-
-            continuing = _passing(kg, through, {item.node.concept_id for item in standard_items})
             for item in standard_items:
-                ancestor_matches = multi_ancestors.get(item.node.concept_id)
-                if not ancestor_matches:
-                    # No target is an ancestor, so keep walking (e.g. to a replacement).
-                    if item.iterations == 0 or item.node.concept_id in continuing:
-                        expand_items.append(item)
-                    continue
                 found = found_standard_concepts[item.candidate_index]
-                for target_id, potential_ancestor in ancestor_matches.items():
+                for target_id, potential_ancestor in multi_ancestors.get(
+                    item.node.concept_id, {}
+                ).items():
                     if potential_ancestor.min_levels_of_separation > max_depth:
                         continue
                     if max_concepts and len(found[target_id]) >= max_concepts:
@@ -268,52 +273,49 @@ def find_standard_paths(
                     continue
                 found.append(standard_concept_of(item, item.iterations))
 
-        # Expand: Go to next best concept_id. One query reads the edges of the whole wave.
-        object_ids_by_subject: defaultdict[int, list[int]] = defaultdict(list)
+        # Expand: one query reads the edges of the whole wave.
+        edges_by_subject: defaultdict[int, list[tuple[str, int]]] = defaultdict(list)
         subject_ids = {item.node.concept_id for item in expand_items}
-        for subject_id, _, object_id in kg.relationships(subject_ids, edge_filter=edge_filter):
-            object_ids_by_subject[subject_id].append(object_id)
-        reached_ids = {o for ids in object_ids_by_subject.values() for o in ids}
+        for subject_id, predicate_id, object_id in kg.relationships(
+            subject_ids, edge_filter=edge_filter
+        ):
+            edges_by_subject[subject_id].append((predicate_id, object_id))
+        reached_ids = {o for edges in edges_by_subject.values() for _, o in edges}
         _load_views(kg, views, reached_ids)
         if missing := sorted(reached_ids - views.keys()):
             logger.warning(
                 "Skipped edges to %d concepts that do not exist: %s", len(missing), missing
             )
+        standard_ids = {o for o in reached_ids if (v := views.get(o)) and v.standard_concept}
+        continuing = _passing(kg, through, {o for o in reached_ids - standard_ids if o in views})
 
-        continuing = _passing(
-            kg,
-            through,
-            {o for o in reached_ids if (v := views.get(o)) is not None and not v.standard_concept},
-        )
         for item in expand_items:
             next_iterations = item.iterations + 1
+            # Early-stop for unconstrained mode, so the hops never exceed max_depth.
+            if not targets and next_iterations > max_depth:
+                continue
             visited = visited_min_iteration[item.candidate_index]
-
-            for object_id in dict.fromkeys(object_ids_by_subject[item.node.concept_id]):
-                object_view = views.get(object_id)
-
-                # A concept_id that is not standard is walked to only if through selects it.
-                if object_view is None:
-                    continue
-                is_standard = bool(object_view.standard_concept)
-                if not is_standard and object_id not in continuing:
-                    continue
-
-                # Early-stop for unconstrained mode:
-                # Number of hops from candidate to standard concept
-                # exceeds max_depth to prevent infinite expansion
-                if not targets and next_iterations > max_depth:
-                    continue
+            edges = edges_by_subject[item.node.concept_id]
+            steps = [
+                (entry.concept_id, True, entry.role, entry.predicate_id)
+                for entry in kg.standard_entries_of(edges, standard_ids)
+            ] or [
+                (object_id, False, GroupRole.TARGET, predicate_id)
+                for predicate_id, object_id in edges
+                if object_id in continuing
+            ]
+            for object_id, is_standard, role, predicate_id in steps:
                 prev_best_iteration = visited.get(object_id)
                 if prev_best_iteration is not None and prev_best_iteration <= next_iterations:
                     continue
                 visited[object_id] = next_iterations
-
                 queue.append(
                     QueueItem(
                         node=Node(concept_id=object_id, is_standard=is_standard),
                         candidate_index=item.candidate_index,
                         iterations=next_iterations,
+                        role=role,
+                        predicate_id=predicate_id,
                     )
                 )
 

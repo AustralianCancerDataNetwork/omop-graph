@@ -125,21 +125,10 @@ def test_there_are_no_companions_when_the_filter_does_not_follow_maps_to(kg) -> 
     }
 
 
-@pytest.mark.parametrize(
-    ("cardinality", "splits"),
-    [
-        (MappingCardinality.ONE_TO_ONE, False),
-        (MappingCardinality.ONE_TO_MANY, True),
-        (MappingCardinality.MANY_TO_ONE, False),
-        (MappingCardinality.MANY_TO_MANY, True),
-        (MappingCardinality.ONE_TO_NONE, False),
-    ],
-)
-def test_a_mapping_splits_when_its_subject_has_several_objects(cardinality, splits) -> None:
-    assert cardinality.splits is splits
-
-
 def test_a_split_source_reads_as_split_in_its_maps_to_edges(kg) -> None:
     edges = [(SMOKER_SOURCE, "Maps to", HISTORY), (SMOKER_SOURCE, "Maps to", NO_TOBACCO)]
 
-    assert all(cardinality.splits for cardinality in kg.cardinalities(edges).values())
+    assert set(kg.cardinalities(edges).values()) <= {
+        MappingCardinality.ONE_TO_MANY,
+        MappingCardinality.MANY_TO_MANY,
+    }

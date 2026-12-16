@@ -23,7 +23,6 @@ def kg() -> Iterator[KnowledgeGraph]:
     [
         pytest.param(lambda kg: kg.closure([CANCER, MISSING]), id="closure"),
         pytest.param(lambda kg: kg.standardise([CANCER, MISSING]), id="standardise"),
-        pytest.param(lambda kg: kg.standard_mappings([CANCER, MISSING]), id="standard_mappings"),
         pytest.param(
             lambda kg: kg.information_content([CANCER, MISSING]), id="information_content"
         ),

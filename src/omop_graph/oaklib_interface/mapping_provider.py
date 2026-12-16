@@ -229,7 +229,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         concept_id = self._resolve_concepts([curie]).get(curie)
         if concept_id is None:
             return
-        targets = self.kg.standard_mappings([concept_id])[concept_id]
+        targets = tuple(
+            other
+            for other in self.kg.standardise(
+                [concept_id], EdgeFilter(predicate_ids=frozenset({MAPS_TO_RELATIONSHIP_ID}))
+            )[concept_id]
+            if other != concept_id
+        )
         held = self.kg.held_mappings(
             (concept_id, MAPS_TO_RELATIONSHIP_ID, other) for other in targets
         )

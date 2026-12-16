@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import replace
 
 from omop_alchemy.cdm.query import ConceptFilter
@@ -414,17 +414,15 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         if max_levels is not None and max_levels < 1:
             raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
         reached: dict[int, set[int]] = {concept_id: set() for concept_id in starts}
-        resolved = self._resolve_edge_filter(edge_filter)
-        if resolved is not None:
-            followed = frozenset(self._relationship_mapping)
-            if resolved.predicate_ids is not None:
-                followed &= resolved.predicate_ids
-            resolved = replace(resolved, predicate_ids=followed)
-        if resolved is None or not resolved.predicate_ids:
+        followed = self.selected_relationships(edge_filter)
+        if not followed:
             logger.debug(
                 "The edge_filter selects no classified relationship, so nothing is followed."
             )
         else:
+            resolved = replace(
+                edge_filter, predicate_ids=followed, predicate_kinds=None, predicate_subkinds=None
+            )
             with self.session_factory() as session:
                 for origin, other in session.execute(
                     q_closure(starts, resolved, through, max_levels)
@@ -539,9 +537,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         self, concept_ids: Iterable[int], edge_filter: EdgeFilter = IDENTITY_FILTER
     ) -> dict[int, tuple[int, ...]]:
         """
-        Find the standard concepts each concept stands for.
+        Find the standard concepts each concept stands for, as concept_ids.
 
-        These are the targets or fallbacks of :meth:`standardisation_groups`, without the
+        A standard concept stands for itself, any other for its standard ``Maps to``
+        targets, or without those, the standard ends of its other edges.
+        :meth:`standardisation_groups` adds the role and relationship of each, and the
         companions.
 
         Parameters
@@ -570,16 +570,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         self, concept_ids: Iterable[int], edge_filter: EdgeFilter = IDENTITY_FILTER
     ) -> dict[int, StandardisationGroup]:
         """
-        Find what each concept standardises to, as a group of targets, fallbacks and companions.
+        Find what each concept standardises to, with the role and relationship of each concept reached.
 
-        A standard concept is its own target. Any other concept has a target at the end of
-        each of its ``Maps to`` edges, which may be several. Only a concept without a standard
-        ``Maps to`` target has fallbacks, the standard concepts at the end of its other edges
-        of ``edge_filter``, such as ``Concept replaced by``, since another relationship would
-        add a second target to a concept that has one. Only a standard concept is a valid
-        target or fallback, so an edge to any other concept is not followed. A classification
-        concept stands for the standard concept it maps to, as an ATC class stands for its
-        ingredient. The companions are read as :meth:`companions` reads them.
+        The targets and fallbacks are those of :meth:`standardise`, and the companions those
+        of :meth:`companions`.
 
         Parameters
         ----------
@@ -688,40 +682,54 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         """The target or fallback entries of each concept, see :meth:`standardisation_groups`."""
         standard = self._standard_among(ids)
         sources = tuple(concept_id for concept_id in ids if concept_id not in standard)
-        by_maps_to: dict[int, list[tuple[str, int]]] = {concept_id: [] for concept_id in ids}
-        by_other: dict[int, list[tuple[str, int]]] = {concept_id: [] for concept_id in ids}
+        by_source: dict[int, list[tuple[str, int]]] = {concept_id: [] for concept_id in sources}
         for subject_id, predicate_id, object_id in self.relationships(
             sources, edge_filter=edge_filter
         ):
-            (by_maps_to if predicate_id == MAPS_TO_RELATIONSHIP_ID else by_other)[
-                subject_id
-            ].append((predicate_id, object_id))
+            by_source[subject_id].append((predicate_id, object_id))
         standard_targets = self._standard_among(
-            object_id
-            for found in (by_maps_to, by_other)
-            for edges in found.values()
-            for _, object_id in edges
+            object_id for edges in by_source.values() for _, object_id in edges
         )
+        return {
+            concept_id: (GroupEntry(GroupRole.TARGET, concept_id, None),)
+            if concept_id in standard
+            else self.standard_entries_of(by_source[concept_id], standard_targets)
+            for concept_id in ids
+        }
 
-        def entries(concept_id: int) -> tuple[GroupEntry, ...]:
-            if concept_id in standard:
-                return (GroupEntry(GroupRole.TARGET, concept_id, None),)
-            for role, edges in (
-                (GroupRole.TARGET, by_maps_to[concept_id]),
-                (GroupRole.FALLBACK, by_other[concept_id]),
+    @staticmethod
+    def standard_entries_of(
+        edges: Iterable[tuple[str, int]], standard: Container[int]
+    ) -> tuple[GroupEntry, ...]:
+        """
+        Apply the rule of :meth:`standardise` to the edges of one concept that is not standard.
+
+        Parameters
+        ----------
+        edges : Iterable[tuple[str, int]]
+            Its edges, as (predicate_id, object_id).
+        standard : Container[int]
+            The standard concepts among the objects.
+
+        Returns
+        -------
+        tuple[GroupEntry, ...]
+            A target per standard ``Maps to`` end, or without any, a fallback per other
+            standard end, ordered as :meth:`GroupEntry.sort_key` orders them.
+        """
+        edges = tuple(edges)
+        for role, by_maps_to in ((GroupRole.TARGET, True), (GroupRole.FALLBACK, False)):
+            if kept := sorted(
+                (
+                    GroupEntry(role, object_id, predicate_id)
+                    for predicate_id, object_id in edges
+                    if object_id in standard
+                    and (predicate_id == MAPS_TO_RELATIONSHIP_ID) is by_maps_to
+                ),
+                key=GroupEntry.sort_key,
             ):
-                if kept := sorted(
-                    (
-                        GroupEntry(role, object_id, predicate_id)
-                        for predicate_id, object_id in edges
-                        if object_id in standard_targets
-                    ),
-                    key=GroupEntry.sort_key,
-                ):
-                    return tuple(kept)
-            return ()
-
-        return {concept_id: entries(concept_id) for concept_id in ids}
+                return tuple(kept)
+        return ()
 
     def _stands_in(self, concept_ids: Iterable[int]) -> dict[int, tuple[int, ...]]:
         """Map each concept to the concepts it stands in for: itself, then each of its standard concepts."""

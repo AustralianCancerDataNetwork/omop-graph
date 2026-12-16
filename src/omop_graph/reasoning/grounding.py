@@ -23,12 +23,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 from omop_alchemy.cdm.query import ConceptFilter
 
-from omop_graph.extensions.relationship_classification import PredicateKind
 from omop_graph.graph.capabilities.embeddings import EmbeddingModelNotRegisteredError
 from omop_graph.graph.kg import KnowledgeGraph
-from omop_graph.graph.model.edges import EdgeFilter
+from omop_graph.graph.model.edges import GROUNDING_FILTER, IDENTITY_FILTER, EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
 from omop_graph.graph.model.nodes import GroupEntry
+from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS
 from omop_graph.reasoning.resolvers import (
     EmbeddingResolver,
     ResolverPipeline,
@@ -40,11 +40,6 @@ if TYPE_CHECKING:
     from omop_emb import NearestConceptMatch
 
 logger = logging.getLogger(__name__)
-
-GROUNDING_FILTER = EdgeFilter(
-    predicate_kinds=frozenset({PredicateKind.IDENTITY}), within_domain=True
-)
-"""The edges grounding follows by default: the active identity edges between concepts of one domain."""
 
 
 @dataclass(frozen=True)
@@ -69,11 +64,16 @@ class GroundingConstraints:
         from the candidate to a standard concept. Defaults to ``6``.
     edge_filter : EdgeFilter, optional
         The edges followed from a candidate to its standard concepts, and the validity,
-        date and domain conditions its companions are read with. Defaults to
-        ``GROUNDING_FILTER``, the active identity edges within one domain. A candidate
-        loses each standard concept and companion outside its domain, so a candidate that
-        maps to several can keep only some. Most companions, such as every unit, are in
-        another domain than their candidate. ``within_domain=False`` keeps them all.
+        date and domain conditions its companions are read with. It may select only
+        identity relationships. Defaults to ``GROUNDING_FILTER``, the active identity edges
+        within one domain. A candidate loses each standard concept and companion outside
+        its domain, so a candidate that maps to several can keep only some. Most
+        companions, such as every unit, are in another domain than their candidate.
+        ``within_domain=False`` keeps them all.
+    through : ConceptFilter, optional
+        The concepts without a standard concept that the search continues from, see
+        :func:`find_standard_paths`. Defaults to ``ANY_STANDARD_CONCEPTS``, which continues
+        only from classification concepts.
 
     Notes
     -----
@@ -95,6 +95,7 @@ class GroundingConstraints:
     concept_filter: ConceptFilter | None
     max_depth: int = 6
     edge_filter: EdgeFilter = GROUNDING_FILTER
+    through: ConceptFilter = ANY_STANDARD_CONCEPTS
 
 
 @dataclass(frozen=True)
@@ -140,12 +141,18 @@ def ranked_standard_concepts(groups: Iterable[GroundedGroup]) -> list[StandardCo
     list[StandardConceptWithScore]
         The standard concepts of all groups, sorted by their total score (descending).
     """
+    return _best_first(concept for group in groups for concept in group.targets)
+
+
+def _best_first(
+    concepts: Iterable[StandardConceptWithScore],
+) -> list[StandardConceptWithScore]:
+    """Keep each standard concept once, with its best score, best first."""
     best: dict[int, StandardConceptWithScore] = {}
-    for group in groups:
-        for concept in group.targets:
-            existing = best.get(concept.concept_id)
-            if existing is None or concept.total_score > existing.total_score:
-                best[concept.concept_id] = concept
+    for concept in concepts:
+        existing = best.get(concept.concept_id)
+        if existing is None or concept.total_score > existing.total_score:
+            best[concept.concept_id] = concept
     return sorted(best.values(), key=lambda sc: sc.total_score, reverse=True)
 
 
@@ -153,23 +160,18 @@ def _grouped(
     kg: KnowledgeGraph, scored: Sequence[StandardConceptWithScore], edge_filter: EdgeFilter
 ) -> list[GroundedGroup]:
     """Group scored standard concepts by the candidate they were reached from, best group first."""
-    by_candidate: dict[int, dict[int, StandardConceptWithScore]] = {}
-    names: dict[int, str] = {}
+    by_candidate: dict[int, list[StandardConceptWithScore]] = {}
     for concept in scored:
-        best = by_candidate.setdefault(concept.original_id, {})
-        names[concept.original_id] = concept.original_name
-        existing = best.get(concept.concept_id)
-        if existing is None or concept.total_score > existing.total_score:
-            best[concept.concept_id] = concept
+        by_candidate.setdefault(concept.original_id, []).append(concept)
     companions = kg.companions(tuple(by_candidate), edge_filter)
     groups = [
         GroundedGroup(
             concept_id=candidate_id,
-            concept_name=names[candidate_id],
-            targets=tuple(sorted(best.values(), key=lambda sc: sc.total_score, reverse=True)),
+            concept_name=reached[0].original_name,
+            targets=tuple(_best_first(reached)),
             companions=companions[candidate_id],
         )
-        for candidate_id, best in by_candidate.items()
+        for candidate_id, reached in by_candidate.items()
     ]
     return sorted(groups, key=lambda group: group.total_score, reverse=True)
 
@@ -301,6 +303,13 @@ def ground_term(
     concept_filter = constraints.concept_filter
     if concept_filter is not None:
         kg.check_concept_filter(concept_filter)
+    if other := kg.selected_relationships(constraints.edge_filter) - kg.selected_relationships(
+        IDENTITY_FILTER
+    ):
+        raise ValueError(
+            f"Grounding follows identity relationships only, since scoring currently treats "
+            f"every relationship the same. The edge_filter selects {sorted(other)}."
+        )
 
     # Only embed the query on demand when an EmbeddingResolver needs it and the KG can embed text.
     # Otherwise embedding-based features stay disabled for this call.
@@ -341,6 +350,7 @@ def ground_term(
         targets=constraints.parent_ids,
         candidates=resolved,
         edge_filter=constraints.edge_filter,
+        through=constraints.through,
         max_depth=constraints.max_depth,
     )
     for hit, found in zip(resolved, found_per_hit, strict=True):

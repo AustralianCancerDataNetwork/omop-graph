@@ -22,7 +22,7 @@ While the OMOP CDM is stored in a Relational Database Management System (RDBMS),
 * **Flexible Search:** Supports exact matches, fuzzy `ILIKE` searches, and full-text search (bag-of-words) across concept names and synonyms. See [documentation for more information](../reasoning/resolvers.md)
 * **Graph Traversal:** Methods to retrieve `edges`, `relationships`, `parents`, `children`, `ancestors`, `descendants`, `roots`, `leaves` and `singletons`, the `Is a` `closure` and `entailed_relationships` described below, and `ohdsi_ancestry`.
 * **Large inputs and results:** Methods that take concept_ids send them to the database as one parameter, so any number of ids works. `entities`, `roots`, `leaves`, `singletons` and `relationships` without subjects or objects read through a server-side cursor and return generators, so they never hold the whole table in memory.
-* **Standardisation and Mappings:** `standardise` finds the standard concepts a concept stands for, `standardisation_groups` adds the companions of each concept (see [Standardisation groups](#standardisation-groups)), `mappings` lists the mappings of concepts with their vocabularies, and `cardinalities` counts the cardinality of relationships from the valid relationships of the same id.
+* **Standardisation and Mappings:** `standardise` finds the standard concepts a concept stands for, `standardisation_groups` adds the role and relationship of each, and the companions (see [Standardisation groups](#standardisation-groups)), `mappings` lists the mappings of concepts with their vocabularies, and `cardinalities` counts the cardinality of relationships from the valid relationships of the same id.
 * **Structural similarity and statistics:** Common ancestors, information content, pairwise similarity and counts, see [Capabilities](#capabilities).
 * **Embeddings:** Nearest concepts, stored vectors and cosine similarity over `omop-emb`, which is optional - see [Embedding Configuration](#embedding-configuration) and the [installation instructions](../usage/installation.md#embedding-rag).
 
@@ -75,7 +75,7 @@ Every `concept_filter` a method takes is a scope, a membership rule that decides
 
 #### Unknown concepts
 
-The methods that work out a property of the concepts you give them, `closure`, `parents`, `children`, `ancestors`, `descendants`, `ohdsi_ancestry`, `standardise`, `standard_mappings`, `information_content`, the similarity methods and `concept_view`, raise `UnknownConceptError` when a concept does not exist. The error lists every missing id, and `missing_concepts` finds them beforehand. The queries that select rows by id, `relationships`, `edges` and `mappings`, return no rows for an id that does not exist. The oaklib adapter checks its CURIEs once, leaves out those that name no concept and logs them.
+The methods that work out a property of the concepts you give them, `closure`, `parents`, `children`, `ancestors`, `descendants`, `ohdsi_ancestry`, `standardise`, `information_content`, the similarity methods and `concept_view`, raise `UnknownConceptError` when a concept does not exist. The error lists every missing id, and `missing_concepts` finds them beforehand. The queries that select rows by id, `relationships`, `edges` and `mappings`, return no rows for an id that does not exist. The oaklib adapter checks its CURIEs once, leaves out those that name no concept and logs them.
 
 #### Logging
 
@@ -266,5 +266,4 @@ group.companions  # (GroupEntry(COMPANION, 903657, 'Maps to value'),), Cigarette
 * The companions are read with the validity, date and domain conditions of the `EdgeFilter`, and only when it follows `Maps to`. With `within_domain=True` a target or companion in another domain is left out, so a source that maps to several concepts can keep only some of them.
 * A concept with a companion and no target has a group without standard concepts, and `standardise` returns nothing for it.
 * `companions` reads the companions alone.
-* `MappingCardinality.splits` says whether the subject of a mapping maps to several objects.
 * `mappings` and `cardinalities` take a `concept_filter`. An edge is listed, or counted in the cardinality, only when the filter selects both of its concepts. Without one every stored edge counts.

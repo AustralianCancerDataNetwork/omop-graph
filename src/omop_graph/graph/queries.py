@@ -620,53 +620,12 @@ def _both_ends_in_scope(stmt: Select, concept_filter: ConceptFilter | None) -> S
     )
 
 
-def q_shared_ends(
-    concept_ids: Iterable[int],
-    predicate_ids: Iterable[str],
-    at_subject: bool,
-    concept_filter: ConceptFilter | None = None,
-) -> Select:
-    """
-    Count the valid relationships of each id that have each of some concepts at one end.
-
-    Self relationships are not counted, since they are not mappings. The counts give the
-    cardinality of relationships, see :meth:`MappingsMixin.cardinalities`.
-
-    Parameters
-    ----------
-    concept_ids : Iterable[int]
-        The concepts at the end that is counted.
-    predicate_ids : Iterable[str]
-        The relationship ids to count.
-    at_subject : bool
-        Count by the first concept of the relationships, or by the second if False.
-    concept_filter : ConceptFilter, optional
-        Count only the relationships whose two concepts it selects. None counts all.
-
-    Returns
-    -------
-    Select
-        A statement selecting ``concept_id``, ``relationship_id`` and ``n``.
-    """
-    end = Concept_Relationship.concept_id_1 if at_subject else Concept_Relationship.concept_id_2
-    stmt = select(
-        end.label("concept_id"), Concept_Relationship.relationship_id, func.count().label("n")
-    ).where(
-        in_values(end, concept_ids),
-        in_values(Concept_Relationship.relationship_id, predicate_ids),
-        Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
-        normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
-    )
-    return _both_ends_in_scope(stmt, concept_filter).group_by(
-        end, Concept_Relationship.relationship_id
-    )
-
-
 def q_distinct_ends(
     concept_ids: Iterable[int],
     at_subject: bool,
     predicate_ids: Iterable[str],
     guarded_ids: Iterable[str] = (),
+    concept_filter: ConceptFilter | None = None,
 ) -> Select:
     """
     Count, for each of some concepts at one end, the distinct concepts at the other end.
@@ -686,6 +645,8 @@ def q_distinct_ends(
         The relationship ids that are always counted.
     guarded_ids : Iterable[str]
         The relationship ids counted only where they are not one to one among themselves.
+    concept_filter : ConceptFilter, optional
+        Count only the relationships whose two concepts it selects. None counts all.
 
     Returns
     -------
@@ -700,12 +661,13 @@ def q_distinct_ends(
     )
 
     def ends_of(relationship_ids: tuple[str, ...]) -> Select:
-        return select(end.label("concept_id"), other.label("other")).where(
+        stmt = select(end.label("concept_id"), other.label("other")).where(
             in_values(end, concept_ids),
             in_values(Concept_Relationship.relationship_id, relationship_ids),
             Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
             normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
         )
+        return _both_ends_in_scope(stmt, concept_filter)
 
     pairs: Select | CompoundSelect = ends_of(tuple(predicate_ids))
     if guarded:
