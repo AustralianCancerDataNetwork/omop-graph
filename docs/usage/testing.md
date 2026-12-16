@@ -8,7 +8,7 @@ The test runner configuration lives in `pytest.toml` at the repository root:
 
 - `testpaths = ["tests"]`
 - `addopts = ["-rf", "-rx", "--disable-pytest-warnings", "-m", "not db_dialect"]`, which leaves out the PostgreSQL-only suite
-- CLI logging enabled at `DEBUG`, filtered to `omop_graph`/`orm_loader`/`omop_spires`/`tests` namespaces (an autouse session fixture in `tests/conftest.py`)
+- CLI logging enabled at `DEBUG`, filtered to `omop_graph`/`orm_loader`/`tests` namespaces (an autouse session fixture in `tests/conftest.py`)
 
 ## Layout
 
