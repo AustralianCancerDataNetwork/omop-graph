@@ -61,7 +61,7 @@ def configure_logging_whitelist():
     """Attach the filter to the root logger's handlers, not the logger itself,
     so the check runs right before text actually reaches the screen.
     """
-    whitelisted_loggers = ["omop_graph", "orm_loader", "omop_spires", "tests"]
+    whitelisted_loggers = ["omop_graph", "orm_loader", "tests"]
     my_filter = WhitelistFilter(whitelisted_loggers)
     for handler in logging.getLogger().handlers:
         handler.addFilter(my_filter)
