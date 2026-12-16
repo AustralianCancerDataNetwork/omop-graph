@@ -79,13 +79,10 @@ class ConceptsMixin(GraphCore):
             The ids with no concept, in the order given and each once.
         """
         ids = tuple(dict.fromkeys(concept_ids))
+        if not ids:
+            return ()
         with self.session_factory() as session:
-            found = {
-                row[0]
-                for row in self._rows_in_batches(
-                    session, lambda batch: q_entities(ConceptFilter(concept_ids=batch)), ids
-                )
-            }
+            found = set(session.execute(q_entities(ConceptFilter(concept_ids=ids))).scalars())
         return tuple(concept_id for concept_id in ids if concept_id not in found)
 
     def require_concepts(self, concept_ids: Iterable[int]) -> None:
@@ -116,8 +113,8 @@ class ConceptsMixin(GraphCore):
         concept_ids : Iterable[int]
             concept_ids.
         sort : bool
-            If True, the views of each batch of ``LOOKUP_BATCH_SIZE`` ids are ordered by
-            match quality: standard concepts first, then active ones, then shorter names.
+            If True, the views are ordered by match quality: standard concepts first, then
+            active ones, then shorter names.
 
         Returns
         -------
@@ -127,10 +124,8 @@ class ConceptsMixin(GraphCore):
         with self.session_factory() as session:
             return tuple(
                 ConceptView.from_row(row)
-                for row in self._rows_in_batches(
-                    session,
-                    lambda batch: q_concept_views(batch, sort=sort),
-                    dict.fromkeys(concept_ids),
+                for row in session.execute(
+                    q_concept_views(tuple(dict.fromkeys(concept_ids)), sort=sort)
                 )
             )
 
@@ -169,8 +164,7 @@ class ConceptsMixin(GraphCore):
             return self._resolved_codes(
                 row
                 for vocabulary_id, concept_codes in by_vocabulary.items()
-                for batch in self.batches(concept_codes)
-                for row in session.execute(q_duplicated_concept_codes(vocabulary_id, batch))
+                for row in session.execute(q_duplicated_concept_codes(vocabulary_id, concept_codes))
             )
 
     @staticmethod

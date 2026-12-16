@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 
 from omop_alchemy.cdm.query import ConceptFilter
+from omop_alchemy.statements import stream
 from sqlalchemy.sql import Select
 
 # Local Application Imports
-from .._streaming import stream
 from ..model.edges import (
     ClosureMode,
     EdgeFilter,

@@ -32,6 +32,7 @@ from omop_alchemy.cdm.model.vocabulary import (
     Vocabulary,
 )
 from omop_alchemy.cdm.query import ConceptFilter
+from omop_alchemy.statements import in_values
 from sqlalchemy import (
     Connection,
     Engine,
@@ -182,7 +183,7 @@ def q_concept_views(concept_ids: tuple[int, ...], sort: bool = True) -> Select:
         Concept.valid_start_date,
         Concept.valid_end_date,
         Concept.invalid_reason,
-    ).where(Concept.concept_id.in_(concept_ids))
+    ).where(in_values(Concept.concept_id, concept_ids))
     if sort:
         stmt = stmt.order_by(*_concept_match_order_terms(Concept.concept_name))
     return stmt
@@ -218,7 +219,7 @@ def q_duplicated_concept_codes(
     if vocabulary_id is not None:
         stmt = stmt.where(Concept.vocabulary_id == vocabulary_id)
     if concept_codes is not None:
-        stmt = stmt.where(Concept.concept_code.in_(concept_codes))
+        stmt = stmt.where(in_values(Concept.concept_code, concept_codes))
     return stmt.group_by(Concept.vocabulary_id, Concept.concept_code).having(func.count() > 1)
 
 
@@ -434,7 +435,9 @@ def _filter_concept_relationships(stmt: Select, edge_filter: EdgeFilter) -> Sele
         stmt = stmt.where(Subj.domain_id == Obj.domain_id)
 
     if edge_filter.predicate_ids is not None:
-        stmt = stmt.where(Concept_Relationship.relationship_id.in_(edge_filter.predicate_ids))
+        stmt = stmt.where(
+            in_values(Concept_Relationship.relationship_id, edge_filter.predicate_ids)
+        )
 
     return stmt
 
@@ -485,10 +488,10 @@ def q_edges(
     stmt = _filter_concept_relationships(select(*columns), edge_filter)
 
     if subjects is not None:
-        stmt = stmt.where(Concept_Relationship.concept_id_1.in_(subjects))
+        stmt = stmt.where(in_values(Concept_Relationship.concept_id_1, subjects))
 
     if objects is not None:
-        stmt = stmt.where(Concept_Relationship.concept_id_2.in_(objects))
+        stmt = stmt.where(in_values(Concept_Relationship.concept_id_2, objects))
 
     if ordered:
         stmt = stmt.order_by(
@@ -540,7 +543,7 @@ def q_ohdsi_ancestry(
         far.label("other"),
         Concept_Ancestor.min_levels_of_separation,
         Concept_Ancestor.max_levels_of_separation,
-    ).where(near.in_(concept_ids), near != far)
+    ).where(in_values(near, concept_ids), near != far)
     if max_levels is not None:
         stmt = stmt.where(Concept_Ancestor.min_levels_of_separation <= max_levels)
     return stmt
@@ -569,8 +572,7 @@ def q_closure(
         :func:`_filter_concept_relationships`.
     through : ConceptFilter
         The concepts a walk may continue from. A concept that through does not select is
-        still reached, but nothing is followed from it. The start is not tested. It is a
-        scope, so it must not set ``limit``.
+        still reached, but nothing is followed from it. The start is not tested.
     max_levels : int, optional
         Follow at most this many edges in a row.
 
@@ -586,7 +588,7 @@ def q_closure(
             near.label("origin"),
             far.label("reached"),
             *([literal(1).label("level")] if bounded else []),
-        ).where(near.in_(concept_ids)),
+        ).where(in_values(near, concept_ids)),
         edge_filter,
     )
     closure = seed.cte("closure", recursive=True)
@@ -634,8 +636,8 @@ def q_shared_ends(
             end.label("concept_id"), Concept_Relationship.relationship_id, func.count().label("n")
         )
         .where(
-            end.in_(tuple(concept_ids)),
-            Concept_Relationship.relationship_id.in_(tuple(predicate_ids)),
+            in_values(end, concept_ids),
+            in_values(Concept_Relationship.relationship_id, predicate_ids),
             Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
             normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
         )
@@ -693,7 +695,7 @@ def q_mappings(
         )
         stmt = _filter_concept_relationships(stmt, edge_filter)
         if concept_ids is not None:
-            stmt = stmt.where(Concept_Relationship.concept_id_1.in_(concept_ids))
+            stmt = stmt.where(in_values(Concept_Relationship.concept_id_1, concept_ids))
         return stmt
 
     if source is None:
@@ -805,7 +807,7 @@ def q_synonyms(concept_ids: tuple[int, ...], language_concept_id: int | None = N
             Concept_Synonym.concept_synonym_name.label("name"),
             Concept_Synonym.language_concept_id,
         )
-        .where(Concept_Synonym.concept_id.in_(concept_ids))
+        .where(in_values(Concept_Synonym.concept_id, concept_ids))
         .order_by(Concept_Synonym.concept_id, Concept_Synonym.concept_synonym_name)
     )
     if language_concept_id is not None:
@@ -849,7 +851,7 @@ def q_obsolete_concepts(
     if include_updated:
         reasons.append(InvalidReasonFlag.UPDATED)
     stmt = select(Concept.concept_id).where(
-        normalised_flag_expr(Concept.invalid_reason).in_(reasons)
+        in_values(normalised_flag_expr(Concept.invalid_reason), reasons)
     )
     return limited(_apply_scope(stmt, concept_filter) if concept_filter else stmt, limit)
 
@@ -991,8 +993,8 @@ def q_concept_potential_ancestors_batch(
         Concept_Ancestor.min_levels_of_separation,
     ).where(
         and_(
-            Concept_Ancestor.ancestor_concept_id.in_(parent_ids),
-            Concept_Ancestor.descendant_concept_id.in_(child_ids),
+            in_values(Concept_Ancestor.ancestor_concept_id, parent_ids),
+            in_values(Concept_Ancestor.descendant_concept_id, child_ids),
             Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
         )
     )
@@ -1011,7 +1013,7 @@ def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
             Concept_Ancestor,
             Concept.concept_id == Concept_Ancestor.descendant_concept_id,
         )
-        .where(Concept.concept_id.in_(concept_ids))
+        .where(in_values(Concept.concept_id, concept_ids))
         .where(Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id)
         .group_by(Concept.concept_id)
     )

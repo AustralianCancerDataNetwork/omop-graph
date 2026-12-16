@@ -6,6 +6,7 @@ from collections.abc import Generator, Iterable
 from dataclasses import replace
 from typing import Literal
 
+from omop_alchemy.statements import stream
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
@@ -14,7 +15,6 @@ from sqlalchemy.sql import Select
 from ...extensions.relationship_classification import (
     PredicateSubkind,
 )
-from .._streaming import stream
 from ..model.edges import (
     DEFAULT_EDGE_FILTER,
     EdgeFilter,
@@ -79,24 +79,22 @@ class EdgesMixin(PredicatesMixin):
             return
 
         if subjects is None and objects is None:
-            # No batching: the query has no IN list, and the rows are streamed instead.
-            statements = (stream(q_edges(None, None, resolved)),)
+            # The query has no IN list, so the rows are streamed.
+            statement = stream(q_edges(None, None, resolved))
         else:
-            statements = tuple(
-                q_edges(subject_batch, object_batch, resolved)
-                for subject_batch, object_batch in self._pair_batches(subjects, objects)
+            statement = q_edges(
+                None if subjects is None else tuple(subjects),
+                None if objects is None else tuple(objects),
+                resolved,
             )
-        yield from self._classified_triples(statements)
+        yield from self._classified_triples(statement)
 
-    def _classified_triples(
-        self, statements: Iterable[Select]
-    ) -> Generator[tuple[int, str, int], None, None]:
-        """Run the relationship triple queries and keep the triples of classified relationships."""
+    def _classified_triples(self, stmt: Select) -> Generator[tuple[int, str, int], None, None]:
+        """Run the relationship triple query and keep the triples of classified relationships."""
         with self.session_factory() as session:
-            for stmt in statements:
-                for s, p, o in session.execute(stmt):
-                    if p in self._relationship_mapping:
-                        yield s, p, o
+            for s, p, o in session.execute(stmt):
+                if p in self._relationship_mapping:
+                    yield s, p, o
 
     def edges(
         self,
@@ -149,8 +147,7 @@ class EdgesMixin(PredicatesMixin):
 
         Edges whose relationship has no classification are skipped. If
         ``ordered=True``, edges are ordered by source concept, target concept,
-        and relationship ID within each batch of ``LOOKUP_BATCH_SIZE`` concepts, making
-        results reproducible. If ``ordered=False``, row order is unspecified and may
+        and relationship ID, making results reproducible. If ``ordered=False``, row order is unspecified and may
         differ between runs and backends.
 
         Parameters
@@ -164,7 +161,7 @@ class EdgesMixin(PredicatesMixin):
         edge_filter : EdgeFilter | None
             Which edges to return, as in :meth:`edges`.
         ordered : bool
-            If True, order the edges within each batch.
+            If True, order the edges.
 
         Yields
         ------
@@ -175,19 +172,15 @@ class EdgesMixin(PredicatesMixin):
         if resolved is None:
             return
 
-        ids = (concept_ids,) if isinstance(concept_ids, int) else concept_ids
-        rows = self._rows_in_batches(
-            session,
-            lambda batch: q_edges(
-                batch if direction == "out" else None,
-                batch if direction == "in" else None,
-                resolved,
-                detailed=True,
-                ordered=ordered,
-            ),
-            ids,
+        ids = (concept_ids,) if isinstance(concept_ids, int) else tuple(concept_ids)
+        stmt = q_edges(
+            ids if direction == "out" else None,
+            ids if direction == "in" else None,
+            resolved,
+            detailed=True,
+            ordered=ordered,
         )
-        for row in rows:
+        for row in session.execute(stmt):
             if (edge := self._edge_view(row)) is not None:
                 yield edge
 
@@ -218,17 +211,15 @@ class EdgesMixin(PredicatesMixin):
         resolved = self._resolve_edge_filter(edge_filter)
         if resolved is None:
             return ()
-        found: list[EdgeView] = []
+        stmt = q_edges(
+            tuple(dict.fromkeys(subject_ids)),
+            tuple(dict.fromkeys(object_ids)),
+            resolved,
+            detailed=True,
+        )
         with self.session_factory() as session:
-            for subject_batch, object_batch in self._pair_batches(
-                dict.fromkeys(subject_ids), dict.fromkeys(object_ids)
-            ):
-                for row in session.execute(
-                    q_edges(subject_batch, object_batch, resolved, detailed=True)
-                ):
-                    if (edge := self._edge_view(row)) is not None:
-                        found.append(edge)
-        return tuple(found)
+            edges = (self._edge_view(row) for row in session.execute(stmt))
+            return tuple(edge for edge in edges if edge is not None)
 
     def _edge_view(self, row: Row) -> EdgeView | None:
         """The edge of a row, or None when its relationship has no classification."""

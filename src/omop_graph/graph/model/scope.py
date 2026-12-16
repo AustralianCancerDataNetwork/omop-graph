@@ -3,16 +3,10 @@ The common scopes, ``ALL_CONCEPTS`` and ``DEFAULT_CONCEPT_FILTER``, and the help
 derive one scope from another.
 
 A ``ConceptFilter`` given to a graph method is a scope, a membership rule that decides which
-concepts the method reports or counts. ``limit`` truncates a list and decides no membership,
-so a scope that sets it is refused, and the methods that truncate take a ``limit`` parameter.
+concepts the method reports or counts. The methods that truncate take a ``limit`` parameter.
 A scope never changes which concepts a walk passes through, which are the active ones. It decides what is reported,
 also of the concepts the caller named, and only a relationship asserted to a concept is
 reported regardless.
-
-Important
----------
-The ids of a scope are one condition of the query and are never
-batched, so a scope with more than about 65,000 ids fails on PostgreSQL.
 """
 
 from __future__ import annotations
@@ -40,34 +34,6 @@ ANY_STANDARD_CONCEPTS = ConceptFilter(require_standard=True, include_classificat
 """A scope that selects the standard and classification concepts, active or not."""
 
 
-def _require_scope(concept_filter: ConceptFilter) -> ConceptFilter:
-    """
-    Check that a concept filter can be used as a scope.
-
-    Parameters
-    ----------
-    concept_filter : ConceptFilter
-        The filter given as a scope.
-
-    Returns
-    -------
-    ConceptFilter
-        The same filter.
-
-    Raises
-    ------
-    ValueError
-        If it sets ``limit``, which truncates a list and so cannot decide membership. The
-        methods that truncate take a ``limit`` parameter of their own.
-    """
-    if concept_filter.limit is not None:
-        raise ValueError(
-            "A concept_filter is a scope and must not set limit, which truncates a result "
-            "and does not decide which concepts belong. Pass limit to the method instead."
-        )
-    return concept_filter
-
-
 def _apply_scope(stmt: Select, concept_filter: ConceptFilter) -> Select:
     """
     Restrict a statement to the concepts a scope selects.
@@ -83,13 +49,8 @@ def _apply_scope(stmt: Select, concept_filter: ConceptFilter) -> Select:
     -------
     Select
         The statement with the conditions of the scope.
-
-    Raises
-    ------
-    ValueError
-        If the scope sets ``limit``.
     """
-    return _require_scope(concept_filter).apply(stmt)
+    return concept_filter.apply(stmt)
 
 
 def limited(stmt: Select, limit: int | None) -> Select:
@@ -126,7 +87,7 @@ def restricted_to_ids(concept_filter: ConceptFilter, concept_ids: Iterable[int])
     Returns
     -------
     ConceptFilter
-        ``concept_filter`` with the ids both name, in the order of concept_ids.
+        ``concept_filter`` with the ids both name.
     """
     ids = tuple(dict.fromkeys(concept_ids))
     if concept_filter.concept_ids is not None:

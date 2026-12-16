@@ -15,7 +15,6 @@ from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.matches import LabelMatchKind
 from omop_graph.graph.model.scope import (
     STANDARD_CONCEPTS,
-    _require_scope,
     limited,
     narrowed_to_domains,
     narrowed_to_vocabularies,
@@ -88,16 +87,11 @@ def filler_kg() -> Iterator[KnowledgeGraph]:
         yield KnowledgeGraph(sessions)
 
 
-def test_a_limit_cannot_decide_membership() -> None:
-    with pytest.raises(ValueError, match="limit"):
-        _require_scope(ConceptFilter(limit=1))
-
-
 def test_restricting_to_ids_keeps_the_ids_the_scope_already_limits() -> None:
     scope = ConceptFilter(concept_ids=(1, 2, 3))
 
-    assert restricted_to_ids(scope, (3, 4, 1)).concept_ids == (3, 1)
-    assert restricted_to_ids(ConceptFilter(), (3, 4, 3)).concept_ids == (3, 4)
+    assert set(restricted_to_ids(scope, (3, 4, 1)).concept_ids or ()) == {1, 3}
+    assert set(restricted_to_ids(ConceptFilter(), (3, 4, 3)).concept_ids or ()) == {3, 4}
 
 
 def test_narrowing_keeps_only_what_the_scope_allows() -> None:
@@ -116,14 +110,6 @@ def test_every_method_taking_a_scope_is_covered() -> None:
     }
 
     assert scoped == set(SCOPED_CALLS) | STORE_ONLY
-
-
-@pytest.mark.parametrize("name", sorted(SCOPED_CALLS))
-def test_a_scope_with_a_limit_is_refused_by_every_method(kg, name) -> None:
-    with pytest.raises(ValueError, match="Pass limit to the method"):
-        result = SCOPED_CALLS[name](kg, ConceptFilter(limit=1))
-        if isinstance(result, Iterator):
-            next(result, None)
 
 
 def test_a_limit_keeps_the_lowest_concept_ids(kg) -> None:

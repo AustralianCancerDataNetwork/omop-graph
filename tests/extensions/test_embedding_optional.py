@@ -240,13 +240,6 @@ def test_several_query_vectors_are_rejected() -> None:
         kg.nearest_concepts(np.zeros((2, 3)))
 
 
-def test_nearest_concepts_refuses_a_scope_that_sets_a_limit() -> None:
-    kg = _bare_graph(_configuration(), _registered_interface())
-
-    with pytest.raises(ValueError, match="Pass limit to the method"):
-        kg.nearest_concepts(np.zeros((1, 3)), concept_filter=ConceptFilter(limit=3))
-
-
 def test_an_unregistered_model_raises_instead_of_returning_nothing() -> None:
     interface = Mock()
     interface.is_model_registered.return_value = False

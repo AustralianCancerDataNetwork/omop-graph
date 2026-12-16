@@ -67,8 +67,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         The OMOP Knowledge Graph instance.
     concept_filter : ConceptFilter
         The concepts the adapter enumerates. Defaults to active standard and
-        classification concepts. ``limit`` and ``concept_ids`` are rejected because they
-        would silently truncate every enumeration.
+        classification concepts.
     standardise : bool
         If True, a non-standard concept stands in for the standard concepts it maps to
         when walking the hierarchy and entailing relationships. Its walks include those
@@ -80,11 +79,6 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         :class:`ClosureMode`. ``TABLE`` reads ``concept_ancestor``, which also holds drug and
         cohort ancestry, and ``WALK`` follows the ``Is a`` edges. A call with predicates, and
         the graphs, always walk the edges.
-
-    Raises
-    ------
-    ValueError
-        If ``concept_filter`` sets ``limit`` or ``concept_ids``.
     """
 
     def __init__(
@@ -96,8 +90,6 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
         closure_mode: ClosureMode = ClosureMode.TABLE,
         **kwargs,
     ):
-        if concept_filter.limit is not None or concept_filter.concept_ids is not None:
-            raise ValueError("The adapter's concept_filter must not set limit or concept_ids.")
         super().__init__(*args, kg=kg, **kwargs)
         self.concept_filter = concept_filter
         self.standardise = standardise
@@ -383,7 +375,7 @@ class OMOPBasicOntologyInterface(OMOPBaseInterface, BasicOntologyInterface):
             as predicate CURIEs. The other OWL types have no entities here and yield nothing.
         concept_filter : ConceptFilter | None
             Replaces the adapter's ``concept_filter`` for this call and is used as given,
-            so ``filter_obsoletes`` does not apply. A scope that must not set ``limit``.
+            so ``filter_obsoletes`` does not apply.
         limit : int | None
             The most entities to yield. Concepts come in the order of their ids.
 

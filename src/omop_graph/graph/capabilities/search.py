@@ -13,7 +13,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 
 # Local Application Imports
 from ..model.matches import LabelMatch, LabelMatchKind
-from ..model.scope import ALL_CONCEPTS, _require_scope, limited, restricted_to_ids
+from ..model.scope import ALL_CONCEPTS, limited, restricted_to_ids
 from ..queries import (
     q_concept_name_fulltext,
     q_concept_name_ilike,
@@ -50,8 +50,7 @@ class SearchMixin(EnumerationMixin):
         synonym : bool
             If True, searches in Concept_Synonym instead of Concept.
         concept_filter : ConceptFilter, optional
-            Additional filters for domain/vocabulary. It is a scope and must not set
-            ``limit``.
+            Additional filters for domain/vocabulary.
         sort : bool
             Whether to order the matches by quality. Without it, a limit keeps the lowest
             concept_ids.
@@ -133,7 +132,7 @@ class SearchMixin(EnumerationMixin):
         synonyms : bool
             If True, also match synonyms.
         concept_filter : ConceptFilter
-            The concepts that can match, a scope that must not set ``limit``. By default
+            The concepts that can match. By default
             every concept.
         limit : int, optional
             The most concepts to yield. Zero or less yields none. A concept with several
@@ -147,7 +146,6 @@ class SearchMixin(EnumerationMixin):
         int
             The concept_ids.
         """
-        _require_scope(concept_filter)
         found: dict[int, None] = {}
 
         def full() -> bool:
@@ -155,11 +153,7 @@ class SearchMixin(EnumerationMixin):
 
         named = tuple(dict.fromkeys(identifiers))
         if named and not full():
-            in_scope = {
-                concept_id
-                for batch in self.batches(named)
-                for concept_id in self.entities(restricted_to_ids(concept_filter, batch))
-            }
+            in_scope = set(self.entities(restricted_to_ids(concept_filter, named)))
             for concept_id in tuple(concept_id for concept_id in named if concept_id in in_scope)[
                 :limit
             ]:
@@ -223,10 +217,8 @@ class SearchMixin(EnumerationMixin):
         Raises
         ------
         ValueError
-            If a domain or vocabulary is not in the vocabulary tables, or the filter sets
-            ``limit``.
+            If a domain or vocabulary is not in the vocabulary tables.
         """
-        _require_scope(concept_filter)
         if concept_filter.domains is not None:
             invalid = [d for d in concept_filter.domains if d not in self._valid_domains]
             if invalid:

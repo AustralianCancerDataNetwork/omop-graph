@@ -20,6 +20,7 @@ from omop_alchemy.cdm.model.health_system import (
 from omop_alchemy.cdm.model.structural.episode import Episode
 from omop_alchemy.cdm.model.structural.episode_event import Episode_Event
 from omop_alchemy.cdm.model.vocabulary import Concept, Concept_Ancestor
+from omop_alchemy.statements import in_values
 from sqlalchemy.orm import Session
 
 
@@ -274,7 +275,8 @@ def populate_test_data(session):
     concept_by_domain = pd.DataFrame(
         session.query(*Concept.__table__.columns).filter(
             sa.or_(
-                Concept.domain_id.in_(
+                in_values(
+                    Concept.domain_id,
                     [
                         "Gender",
                         "Ethnicity",
@@ -283,7 +285,7 @@ def populate_test_data(session):
                         "Location",
                         "Provider",
                         "Type Concept",
-                    ]
+                    ],
                 ),
                 sa.and_(Concept.domain_id == "Condition", Concept.vocabulary_id == "ICDO3"),
             )
@@ -329,7 +331,7 @@ def populate_test_data(session):
                 Concept_Ancestor,
                 Concept.concept_id == Concept_Ancestor.descendant_concept_id,
             )
-            .filter(Concept_Ancestor.ancestor_concept_id.in_(parents))
+            .filter(in_values(Concept_Ancestor.ancestor_concept_id, parents))
             .filter(Concept.concept_code.ilike("%8th%"))
             .filter(~Concept.concept_code.ilike("%yp%"))
         )

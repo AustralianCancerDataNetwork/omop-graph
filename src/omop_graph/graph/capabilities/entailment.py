@@ -16,7 +16,7 @@ from ..model.edges import (
     SUBSUMES_FILTER,
     EdgeFilter,
 )
-from ..model.scope import ACTIVE_CONCEPTS, _require_scope
+from ..model.scope import ACTIVE_CONCEPTS
 
 # Local Application Imports
 from .enumeration import EnumerationMixin
@@ -89,10 +89,8 @@ class EntailmentMixin(HierarchyMixin, EnumerationMixin):
         """
         if subjects is None and objects is None:
             raise ValueError("Entailed relationships need subjects or objects")
-        if concept_filter is not None:
-            _require_scope(concept_filter)
-            if objects is not None and not standardise:
-                self._warn_outside_scope(objects, concept_filter)
+        if concept_filter is not None and objects is not None and not standardise:
+            self._warn_outside_scope(objects, concept_filter)
         resolved = self._resolve_edge_filter(edge_filter)
         if resolved is None:
             return
