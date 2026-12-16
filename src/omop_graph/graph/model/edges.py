@@ -210,6 +210,8 @@ class Predicate:
         Whether a stored ``A R B`` also holds as ``A R C`` for each ``Is a`` ancestor ``C``
         of ``B``. Set for attribute, composition and association relationships such as
         ``Has finding site``, and for the upward taxonomic relationships such as ``Is a``.
+    companion_of : str, optional
+        The relationship this one adds to, such as ``Maps to`` for ``Maps to value``.
     """
 
     relationship_id: str
@@ -219,6 +221,7 @@ class Predicate:
     predicate_subkind: str
     direction: HierarchyDirection | None
     generalises: bool
+    companion_of: str | None = None
 
     @property
     def mapping_strength(self) -> MappingStrength | None:

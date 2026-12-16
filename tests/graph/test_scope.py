@@ -25,6 +25,9 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
     "all_entailed_relationships": lambda kg, scope: kg.all_entailed_relationships(
         concept_filter=scope
     ),
+    "cardinalities": lambda kg, scope: kg.cardinalities(
+        [(LUNG_CANCER, "Is a", CANCER)], concept_filter=scope
+    ),
     "check_concept_filter": lambda kg, scope: kg.check_concept_filter(scope),
     "closure": lambda kg, scope: kg.closure([LUNG_CANCER], concept_filter=scope),
     "common_ancestors": lambda kg, scope: kg.common_ancestors(
@@ -51,6 +54,7 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
         LUNG_CANCER, CANCER, concept_filter=scope
     ),
     "leaves": lambda kg, scope: kg.leaves(scope),
+    "mappings": lambda kg, scope: list(kg.mappings([LUNG_CANCER], concept_filter=scope)),
     "most_recent_common_ancestors": lambda kg, scope: kg.most_recent_common_ancestors(
         LUNG_CANCER, CANCER, concept_filter=scope
     ),

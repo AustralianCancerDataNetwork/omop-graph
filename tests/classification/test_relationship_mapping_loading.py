@@ -23,7 +23,7 @@ from omop_graph.graph.kg import KnowledgeGraph
 
 @pytest.fixture
 def engine() -> Iterator[sa.Engine]:
-    """An in-memory database with the two extension tables and one Hierarchy, Identity and Attribute row."""
+    """An in-memory database with the two extension tables and one Hierarchy, Identity, Attribute and Value mapping row."""
     engine = sa.create_engine("sqlite+pysqlite:///:memory:").execution_options(
         schema_translate_map={"primary": None, "vocab": None}
     )
@@ -43,6 +43,7 @@ def engine() -> Iterator[sa.Engine]:
                     (PredicateKind.HIERARCHY, "Taxonomic"),
                     (PredicateKind.IDENTITY, "Exact equivalence"),
                     (PredicateKind.ATTRIBUTE, "Anatomical"),
+                    (PredicateKind.ASSOCIATION, "Value mapping"),
                 ]
             ]
         )
@@ -66,6 +67,12 @@ def engine() -> Iterator[sa.Engine]:
                     predicate_subkind="Anatomical",
                     generalises=True,
                 ),
+                RelationshipMapping(
+                    relationship_id="Maps to value",
+                    predicate_kind=PredicateKind.ASSOCIATION,
+                    predicate_subkind="Value mapping",
+                    companion_of="Maps to",
+                ),
             ]
         )
         session.commit()
@@ -81,6 +88,14 @@ def test_mappings_carry_their_direction_and_whether_they_generalise(engine):
     assert mapping["Maps to"].direction is None
     assert mapping["Has finding site"].generalises is True
     assert mapping["Maps to"].generalises is False
+
+
+def test_mappings_carry_the_relationship_they_are_a_companion_of(engine):
+    with Session(engine) as session:
+        mapping = load_relationship_mapping(session)
+
+    assert mapping["Maps to value"].companion_of == "Maps to"
+    assert mapping["Maps to"].companion_of is None
 
 
 def test_a_table_without_a_column_names_the_column_and_the_command(engine):

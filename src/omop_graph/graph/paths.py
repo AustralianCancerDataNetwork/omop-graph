@@ -97,22 +97,6 @@ class GraphPath:
             raise ValueError("Empty path has no start concept")
         return self.steps[0].subject.concept_id
 
-    def get_first_standard_concept_id(self) -> int | None:
-        """
-        Find the ID of the first Standard Concept encountered in the path.
-
-        Returns
-        -------
-        int | None
-            The concept_id if found, otherwise None.
-        """
-        for step in self.steps:
-            if step.subject.is_standard:
-                return step.subject.concept_id
-            if step.object.is_standard:
-                return step.object.concept_id
-        return None
-
     def nodes(self) -> tuple[int, ...]:
         """
         Get all concept_ids in the path (start node + all object nodes).

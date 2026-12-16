@@ -15,6 +15,8 @@ To provide further reasoning capabilities beyond the conventional OMOP CDM, we d
 
 Each `Hierarchy` relationship has a `direction`, stored in `relationship_mapping.direction` and read from the stored edge `concept_id_1 -> concept_id_2`. `up` means `concept_id_2` is the parent or group of `concept_id_1`, `down` means the reverse. A relationship and its OMOP reverse therefore always have opposite directions. No other class has a direction.
 
+A `Value mapping` relationship names the relationship it adds to in `companion_of`, stored in `relationship_mapping.companion_of`. `Maps to value`, `Maps to unit`, `Maps to number`, `Maps to operator` and `Maps to type` are companions of `Maps to`, and their reverses of `Mapped from`. A companion says something about a source concept next to its `Maps to`, such as the value of an observation, and is never a concept it stands for. `companions_of` lists the companions of a relationship, and [`standardisation_groups`](kg.md#standardisation-groups) reads them.
+
 ## Generalising Relationships
 
 Some relationships are carried along the `Is a` hierarchy and some are not. Take these stored facts:
@@ -106,5 +108,5 @@ Following the predicate classification guidelines of the previous section, we cl
 
 ??? "Expand to see the classification of all edge connections"
     
-    {{ to_grouped_table('src/omop_graph/data/predicate_mapping.csv', [0, 1], [0, 1, 2, 3, 7, 8], [0, 1], {"r_id": "relationship_id", "r_name": "relationship_name"}) }}
+    {{ to_grouped_table('src/omop_graph/data/predicate_mapping.csv', [0, 1], [0, 1, 2, 3, 7, 8, 9], [0, 1], {"r_id": "relationship_id", "r_name": "relationship_name"}) }}
     

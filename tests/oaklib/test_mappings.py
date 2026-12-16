@@ -14,6 +14,11 @@ from fixtures.mappings_cdm import (
     EQ_SPLIT,
     EQ_SPLIT_A,
     EQ_SPLIT_B,
+    EQ_TWICE,
+    EQ_TWICE_TARGET,
+    EQ_TWO_IDS,
+    EQ_TWO_IDS_LOINC,
+    EQ_TWO_IDS_READ,
     ICDO,
     INGREDIENT,
     OTHER_SOURCE,
@@ -111,6 +116,29 @@ def test_an_equivalence_that_is_not_one_to_one_is_a_close_match(adapter) -> None
         named(EQ_SPLIT_A): (SKOS_CLOSE_MATCH, "1:n"),
         named(EQ_SPLIT_B): (SKOS_CLOSE_MATCH, "1:n"),
     }
+
+
+def test_an_equivalence_one_to_one_under_each_of_two_relationships_is_a_close_match(
+    adapter,
+) -> None:
+    mappings = {
+        m.object_id: (m.predicate_id, str(m.mapping_cardinality))
+        for m in adapter.sssom_mappings([curie(EQ_TWO_IDS), curie(EQ_TWICE)])
+        if m.predicate_id != HAS_DBXREF
+    }
+
+    assert mappings == {
+        named(EQ_TWO_IDS_LOINC): (SKOS_CLOSE_MATCH, "1:n"),
+        named(EQ_TWO_IDS_READ): (SKOS_CLOSE_MATCH, "1:n"),
+        named(EQ_TWICE_TARGET): (SKOS_EXACT_MATCH, "1:1"),
+    }
+
+
+def test_every_mapping_declares_that_its_cardinality_is_counted_by_predicate(adapter) -> None:
+    mappings = [m for m in adapter.sssom_mappings() if m.predicate_id != HAS_DBXREF]
+    transitive = list(adapter.get_transitive_mappings_by_curie(curie(SPLIT_SOURCE)))
+
+    assert {tuple(m.cardinality_scope) for m in (*mappings, *transitive)} == {("predicate_id",)}
 
 
 def test_a_mapping_that_is_not_one_to_one_is_a_close_match_with_its_cardinality(adapter) -> None:

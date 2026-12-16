@@ -29,6 +29,7 @@ def _predicate_from_rows(row: Row, mapping: RelationshipMappingElement) -> Predi
         predicate_subkind=mapping.predicate_subkind,
         direction=mapping.direction,
         generalises=mapping.generalises,
+        companion_of=mapping.companion_of,
     )
 
 
@@ -136,6 +137,26 @@ class PredicatesMixin(GraphCore):
                 mapping.predicate_kind is PredicateKind.HIERARCHY
                 and mapping.direction is HierarchyDirection.DOWN
             )
+        )
+
+    def companions_of(self, relationship_id: str) -> frozenset[str]:
+        """
+        The relationships classified as companions of a relationship.
+
+        Parameters
+        ----------
+        relationship_id : str
+            The relationship the companions add to, such as ``Maps to``.
+
+        Returns
+        -------
+        frozenset[str]
+            The ids of its companions, such as ``Maps to value`` and ``Maps to unit``.
+        """
+        return frozenset(
+            companion_id
+            for companion_id, mapping in self._relationship_mapping.items()
+            if mapping.companion_of == relationship_id
         )
 
     def predicate_kinds(self, relationship_ids: tuple[str, ...]) -> tuple[PredicateKind, ...]:

@@ -23,6 +23,9 @@ from ..model.edges import (
 from ..model.nodes import (
     AncestorMatch,
     AncestryLevels,
+    GroupEntry,
+    GroupRole,
+    StandardisationGroup,
 )
 
 # Local Application Imports
@@ -538,15 +541,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         """
         Find the standard concepts each concept stands for.
 
-        A standard concept stands for itself. Any other concept stands for the standard
-        concepts at the end of its ``Maps to`` edges, which may be several, and which this
-        lists all of. Only a concept without a standard ``Maps to`` target stands for the
-        standard concepts at the end of its other edges of ``edge_filter``, such as ``Concept
-        replaced by``, since another relationship would add a second target to a concept that
-        has one. Only a standard concept is a valid mapping
-        target, so an edge to any other concept is not followed. A classification concept
-        stands for the standard concept it maps to, as an ATC class stands for its
-        ingredient, and for none when it has no mapping.
+        These are the targets or fallbacks of :meth:`standardisation_groups`, without the
+        companions.
 
         Parameters
         ----------
@@ -570,84 +566,162 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         self.require_concepts(ids)
         return self._standardise(ids, edge_filter)
 
-    def _standardise(
-        self, ids: tuple[int, ...], edge_filter: EdgeFilter = IDENTITY_FILTER
-    ) -> dict[int, tuple[int, ...]]:
-        """Standardise as :meth:`standardise` does, without checking that the concepts exist."""
-        standard = self._standard_among(ids)
-        sources = tuple(concept_id for concept_id in ids if concept_id not in standard)
-        by_maps_to: dict[int, set[int]] = {concept_id: set() for concept_id in ids}
-        by_other: dict[int, set[int]] = {concept_id: set() for concept_id in ids}
-        for subject_id, predicate_id, object_id in self.relationships(
-            sources, edge_filter=edge_filter
-        ):
-            (by_maps_to if predicate_id == MAPS_TO_RELATIONSHIP_ID else by_other)[subject_id].add(
-                object_id
-            )
-        standard_targets = self._standard_among(
-            set().union(*by_maps_to.values(), *by_other.values())
-        )
-        return {
-            concept_id: (
-                (concept_id,)
-                if concept_id in standard
-                else tuple(
-                    sorted(
-                        by_maps_to[concept_id] & standard_targets
-                        or by_other[concept_id] & standard_targets
-                    )
-                )
-            )
-            for concept_id in ids
-        }
-
-    def standard_concept(
+    def standardisation_groups(
         self, concept_ids: Iterable[int], edge_filter: EdgeFilter = IDENTITY_FILTER
-    ) -> dict[int, int | None]:
+    ) -> dict[int, StandardisationGroup]:
         """
-        Find the one standard concept each concept stands for.
+        Find what each concept standardises to, as a group of targets, fallbacks and companions.
 
-        Where :meth:`standardise` lists every standard concept, this is for callers that
-        need a single one, which none of several can be.
+        A standard concept is its own target. Any other concept has a target at the end of
+        each of its ``Maps to`` edges, which may be several. Only a concept without a standard
+        ``Maps to`` target has fallbacks, the standard concepts at the end of its other edges
+        of ``edge_filter``, such as ``Concept replaced by``, since another relationship would
+        add a second target to a concept that has one. Only a standard concept is a valid
+        target or fallback, so an edge to any other concept is not followed. A classification
+        concept stands for the standard concept it maps to, as an ATC class stands for its
+        ingredient. The companions are read as :meth:`companions` reads them.
 
         Parameters
         ----------
         concept_ids : Iterable[int]
             Concepts to standardise.
         edge_filter : EdgeFilter
-            The edges that map a concept to its standard concepts.
+            The edges that map a concept to its standard concepts. Its validity, date and
+            domain conditions also apply to the companions.
 
         Returns
         -------
-        dict[int, int | None]
-            Every requested concept mapped to its standard concept, which is itself when it
-            is standard, and None when it has none.
+        dict[int, StandardisationGroup]
+            The group of every requested concept, with no entries when it has none.
 
         Raises
         ------
         UnknownConceptError
             If a requested concept does not exist.
-        ValueError
-            If a concept maps to several standard concepts, naming them. Pass the standard
-            concept you mean.
         """
         ids = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(ids)
-        return self._standard_concept(ids, edge_filter)
-
-    def _standard_concept(
-        self, ids: tuple[int, ...], edge_filter: EdgeFilter = IDENTITY_FILTER
-    ) -> dict[int, int | None]:
-        """Find the standard concepts as :meth:`standard_concept` does, for concepts that exist."""
-        targets = self._standardise(ids, edge_filter)
-        if several := {
-            concept_id: found for concept_id, found in targets.items() if len(found) > 1
-        }:
-            raise ValueError(
-                f"Each of these concepts maps to several standard concepts, so none can stand "
-                f"for it: {several}. Pass the standard concept you mean."
+        targets = self._standard_entries(ids, edge_filter)
+        companions = self._companions(ids, edge_filter)
+        return {
+            concept_id: StandardisationGroup(
+                concept_id,
+                tuple(
+                    sorted((*targets[concept_id], *companions[concept_id]), key=GroupEntry.sort_key)
+                ),
             )
-        return {concept_id: found[0] if found else None for concept_id, found in targets.items()}
+            for concept_id in ids
+        }
+
+    def companions(
+        self, concept_ids: Iterable[int], edge_filter: EdgeFilter = IDENTITY_FILTER
+    ) -> dict[int, tuple[GroupEntry, ...]]:
+        """
+        Find the companions of each concept, the ends of its companions of ``Maps to``.
+
+        A companion, such as ``Maps to value``, adds to the ``Maps to`` of a concept, so
+        there are none when edge_filter does not select ``Maps to``. They are read with the
+        validity, date and domain conditions of edge_filter, on the relationships classified
+        as companions of ``Maps to`` in place of its relationships.
+
+        Parameters
+        ----------
+        concept_ids : Iterable[int]
+            Concepts to read the companions of.
+        edge_filter : EdgeFilter
+            The edges that map a concept to its standard concepts.
+
+        Returns
+        -------
+        dict[int, tuple[GroupEntry, ...]]
+            Every requested concept mapped to its companion entries, empty when it has none.
+
+        Raises
+        ------
+        UnknownConceptError
+            If a requested concept does not exist.
+        """
+        ids = tuple(dict.fromkeys(concept_ids))
+        self.require_concepts(ids)
+        return self._companions(ids, edge_filter)
+
+    def _companions(
+        self, ids: tuple[int, ...], edge_filter: EdgeFilter
+    ) -> dict[int, tuple[GroupEntry, ...]]:
+        """Read the companions as :meth:`companions` does, for concepts that exist."""
+        found: dict[int, list[GroupEntry]] = {concept_id: [] for concept_id in ids}
+        resolved = self._resolve_edge_filter(edge_filter)
+        companion_ids = self.companions_of(MAPS_TO_RELATIONSHIP_ID)
+        if (
+            resolved is None
+            or not companion_ids
+            or (
+                resolved.predicate_ids is not None
+                and MAPS_TO_RELATIONSHIP_ID not in resolved.predicate_ids
+            )
+        ):
+            return {concept_id: () for concept_id in ids}
+        companion_filter = replace(
+            edge_filter, predicate_ids=companion_ids, predicate_kinds=None, predicate_subkinds=None
+        )
+        for subject_id, predicate_id, object_id in self.relationships(
+            ids, edge_filter=companion_filter
+        ):
+            found[subject_id].append(GroupEntry(GroupRole.COMPANION, object_id, predicate_id))
+        return {
+            concept_id: tuple(sorted(entries, key=GroupEntry.sort_key))
+            for concept_id, entries in found.items()
+        }
+
+    def _standardise(
+        self, ids: tuple[int, ...], edge_filter: EdgeFilter = IDENTITY_FILTER
+    ) -> dict[int, tuple[int, ...]]:
+        """Standardise as :meth:`standardise` does, without checking that the concepts exist."""
+        return {
+            concept_id: tuple(sorted({entry.concept_id for entry in entries}))
+            for concept_id, entries in self._standard_entries(ids, edge_filter).items()
+        }
+
+    def _standard_entries(
+        self, ids: tuple[int, ...], edge_filter: EdgeFilter
+    ) -> dict[int, tuple[GroupEntry, ...]]:
+        """The target or fallback entries of each concept, see :meth:`standardisation_groups`."""
+        standard = self._standard_among(ids)
+        sources = tuple(concept_id for concept_id in ids if concept_id not in standard)
+        by_maps_to: dict[int, list[tuple[str, int]]] = {concept_id: [] for concept_id in ids}
+        by_other: dict[int, list[tuple[str, int]]] = {concept_id: [] for concept_id in ids}
+        for subject_id, predicate_id, object_id in self.relationships(
+            sources, edge_filter=edge_filter
+        ):
+            (by_maps_to if predicate_id == MAPS_TO_RELATIONSHIP_ID else by_other)[
+                subject_id
+            ].append((predicate_id, object_id))
+        standard_targets = self._standard_among(
+            object_id
+            for found in (by_maps_to, by_other)
+            for edges in found.values()
+            for _, object_id in edges
+        )
+
+        def entries(concept_id: int) -> tuple[GroupEntry, ...]:
+            if concept_id in standard:
+                return (GroupEntry(GroupRole.TARGET, concept_id, None),)
+            for role, edges in (
+                (GroupRole.TARGET, by_maps_to[concept_id]),
+                (GroupRole.FALLBACK, by_other[concept_id]),
+            ):
+                if kept := sorted(
+                    (
+                        GroupEntry(role, object_id, predicate_id)
+                        for predicate_id, object_id in edges
+                        if object_id in standard_targets
+                    ),
+                    key=GroupEntry.sort_key,
+                ):
+                    return tuple(kept)
+            return ()
+
+        return {concept_id: entries(concept_id) for concept_id in ids}
 
     def _stands_in(self, concept_ids: Iterable[int]) -> dict[int, tuple[int, ...]]:
         """Map each concept to the concepts it stands in for: itself, then each of its standard concepts."""

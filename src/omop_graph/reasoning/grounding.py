@@ -9,14 +9,14 @@ the full grounding pipeline:
     also run unconstrained (no parent concepts), trading disambiguation power
     for coverage.
 3.  **Standardization**: Mapping non-standard candidates to standard OMOP concepts.
-4.  **Semantic Ranking**: Using embeddings and graph-based scoring to select the
-    best mapping.
+4.  **Semantic Ranking**: Using embeddings and graph-based scoring to rank the standard
+    concepts, grouped by the candidate they stand for.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -28,6 +28,7 @@ from omop_graph.graph.capabilities.embeddings import EmbeddingModelNotRegistered
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
+from omop_graph.graph.model.nodes import GroupEntry
 from omop_graph.reasoning.resolvers import (
     EmbeddingResolver,
     ResolverPipeline,
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
     from omop_emb import NearestConceptMatch
 
 logger = logging.getLogger(__name__)
+
+GROUNDING_FILTER = EdgeFilter(
+    predicate_kinds=frozenset({PredicateKind.IDENTITY}), within_domain=True
+)
+"""The edges grounding follows by default: the active identity edges between concepts of one domain."""
 
 
 @dataclass(frozen=True)
@@ -61,11 +67,13 @@ class GroundingConstraints:
         With ``parent_ids``, the maximum ``concept_ancestor`` distance between a
         standard concept and a parent. Without it, the maximum number of identity hops
         from the candidate to a standard concept. Defaults to ``6``.
-    predicate_kinds : frozenset[PredicateKind], optional
-        Edge types allowed during BFS traversal. Defaults to IDENTITY only, which
-        covers the OMOP "Maps to" and "Non-standard to Standard" relationships. Allowing
-        HIERARCHY or ASSOCIATION edges would traverse parent-of and cross-domain links,
-        expanding candidates to unrelated concepts and diluting grounding results.
+    edge_filter : EdgeFilter, optional
+        The edges followed from a candidate to its standard concepts, and the validity,
+        date and domain conditions its companions are read with. Defaults to
+        ``GROUNDING_FILTER``, the active identity edges within one domain. A candidate
+        loses each standard concept and companion outside its domain, so a candidate that
+        maps to several can keep only some. Most companions, such as every unit, are in
+        another domain than their candidate. ``within_domain=False`` keeps them all.
 
     Notes
     -----
@@ -86,14 +94,84 @@ class GroundingConstraints:
     parent_ids: tuple[int, ...] | None
     concept_filter: ConceptFilter | None
     max_depth: int = 6
-    predicate_kinds: frozenset[PredicateKind] = frozenset({PredicateKind.IDENTITY})
+    edge_filter: EdgeFilter = GROUNDING_FILTER
 
-    def __post_init__(self) -> None:
-        if self.predicate_kinds != frozenset({PredicateKind.IDENTITY}):
-            raise ValueError(
-                "predicate_kinds must be a frozenset containing only PredicateKind.IDENTITY. "
-                "Other predicate kinds are not supported for grounding as scoring is not yet implemented for them."
-            )
+
+@dataclass(frozen=True)
+class GroundedGroup:
+    """
+    The targets one candidate grounds to, with its companions.
+
+    Attributes
+    ----------
+    concept_id : int
+        The candidate the standard concepts were reached from.
+    concept_name : str
+        The name of the candidate.
+    targets : tuple[StandardConceptWithScore, ...]
+        Each standard concept the candidate stands for once, with its best score, best first.
+    companions : tuple[GroupEntry, ...]
+        The companions of the candidate, such as the end of its ``Maps to value``. They are
+        not scored and not paired with a standard concept.
+    """
+
+    concept_id: int
+    concept_name: str
+    targets: tuple[StandardConceptWithScore, ...]
+    companions: tuple[GroupEntry, ...] = ()
+
+    @property
+    def total_score(self) -> float:
+        """The score of the best target, which ranks the group."""
+        return self.targets[0].total_score
+
+
+def ranked_standard_concepts(groups: Iterable[GroundedGroup]) -> list[StandardConceptWithScore]:
+    """
+    Flatten groups to each standard concept once, with its best score, best first.
+
+    Parameters
+    ----------
+    groups : Iterable[GroundedGroup]
+        Groups as :func:`ground_term` returns them.
+
+    Returns
+    -------
+    list[StandardConceptWithScore]
+        The standard concepts of all groups, sorted by their total score (descending).
+    """
+    best: dict[int, StandardConceptWithScore] = {}
+    for group in groups:
+        for concept in group.targets:
+            existing = best.get(concept.concept_id)
+            if existing is None or concept.total_score > existing.total_score:
+                best[concept.concept_id] = concept
+    return sorted(best.values(), key=lambda sc: sc.total_score, reverse=True)
+
+
+def _grouped(
+    kg: KnowledgeGraph, scored: Sequence[StandardConceptWithScore], edge_filter: EdgeFilter
+) -> list[GroundedGroup]:
+    """Group scored standard concepts by the candidate they were reached from, best group first."""
+    by_candidate: dict[int, dict[int, StandardConceptWithScore]] = {}
+    names: dict[int, str] = {}
+    for concept in scored:
+        best = by_candidate.setdefault(concept.original_id, {})
+        names[concept.original_id] = concept.original_name
+        existing = best.get(concept.concept_id)
+        if existing is None or concept.total_score > existing.total_score:
+            best[concept.concept_id] = concept
+    companions = kg.companions(tuple(by_candidate), edge_filter)
+    groups = [
+        GroundedGroup(
+            concept_id=candidate_id,
+            concept_name=names[candidate_id],
+            targets=tuple(sorted(best.values(), key=lambda sc: sc.total_score, reverse=True)),
+            companions=companions[candidate_id],
+        )
+        for candidate_id, best in by_candidate.items()
+    ]
+    return sorted(groups, key=lambda group: group.total_score, reverse=True)
 
 
 def _query_text_with_context(query: str, context: str | None) -> str:
@@ -183,9 +261,15 @@ def ground_term(
     constraints: GroundingConstraints,
     max_candidates: int | None = None,
     context: str | None = None,
-) -> list[StandardConceptWithScore]:
+) -> list[GroundedGroup]:
     """
-    Ground a text string to a ranked list of standard OMOP concepts.
+    Ground a text string to ranked groups of standard OMOP concepts, one per candidate.
+
+    A candidate that maps to several standard concepts keeps them together in its group,
+    with its companions. A group is ranked by its best standard concept. The same standard
+    concept can be in several groups, once for each candidate that reaches it. A candidate
+    that reaches no standard concept has no group. :func:`ranked_standard_concepts` flattens
+    the groups to one ranked list of standard concepts.
 
     Parameters
     ----------
@@ -201,16 +285,16 @@ def ground_term(
     constraints : GroundingConstraints
         Contextual constraints (parents, domains, etc.) to apply.
     max_candidates : int, optional
-        The most candidates to return, taken from the ranked candidates of all resolvers
-        together. If None, returns all candidates.
+        The most groups to return, taken from the ranked groups of all resolvers together.
+        If None, returns all groups.
     context : str, optional
         Additional free-form context folded into the on-demand query-embedding
         text. Has no effect when ``query_embedding`` is supplied directly.
 
     Returns
     -------
-    list[StandardConceptWithScore]
-        A list of standard concepts sorted by their total score (descending).
+    list[GroundedGroup]
+        The groups sorted by the total score of their best standard concept (descending).
     """
     standard_concepts: list[StandardConcept] = []
 
@@ -256,7 +340,7 @@ def ground_term(
         kg=kg,
         targets=constraints.parent_ids,
         candidates=resolved,
-        edge_filter=EdgeFilter(predicate_kinds=constraints.predicate_kinds, within_domain=True),
+        edge_filter=constraints.edge_filter,
         max_depth=constraints.max_depth,
     )
     for hit, found in zip(resolved, found_per_hit, strict=True):
@@ -266,12 +350,12 @@ def ground_term(
             logger.debug(
                 f"Failed hierarchy constraint: {hit.concept_id} ({hit.matched_concept_label}) "
                 f"has no path to parents {constraints.parent_ids} "
-                f"(max_depth={constraints.max_depth}, predicates={constraints.predicate_kinds})"
+                f"(max_depth={constraints.max_depth}, edges={constraints.edge_filter})"
             )
         else:
             logger.debug(
                 f"No standard concept reachable from {hit.concept_id} ({hit.matched_concept_label}) "
-                f"(max_depth={constraints.max_depth}, predicates={constraints.predicate_kinds})"
+                f"(max_depth={constraints.max_depth}, edges={constraints.edge_filter})"
             )
 
     if not standard_concepts:
@@ -317,13 +401,5 @@ def ground_term(
         embedding_standard_concepts_with_score + non_embedding_standard_concepts_with_score
     )
 
-    best_by_concept_id: dict[int, StandardConceptWithScore] = {}
-    for concept in standard_concepts_with_score:
-        existing = best_by_concept_id.get(concept.concept_id)
-        if existing is None or concept.total_score > existing.total_score:
-            best_by_concept_id[concept.concept_id] = concept
-
-    deduped_ranked = sorted(
-        best_by_concept_id.values(), key=lambda sc: sc.total_score, reverse=True
-    )
-    return deduped_ranked[:max_candidates] if max_candidates is not None else deduped_ranked
+    groups = _grouped(kg, standard_concepts_with_score, constraints.edge_filter)
+    return groups[:max_candidates] if max_candidates is not None else groups

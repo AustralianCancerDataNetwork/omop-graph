@@ -16,7 +16,7 @@ from sssom.constants import SEMAPV
 from sssom_schema import Mapping
 
 from omop_graph.graph.model.edges import MAPS_TO_RELATIONSHIP_ID, EdgeFilter, MappingStrength
-from omop_graph.graph.model.nodes import ConceptView, MappingCardinality, MappingView
+from omop_graph.graph.model.nodes import ConceptView, HeldMapping, MappingView
 from omop_graph.graph.model.scope import narrowed_to_vocabularies
 from omop_graph.oaklib_interface.base import as_list
 from omop_graph.oaklib_interface.basic_ontology import OMOPBasicOntologyInterface
@@ -33,11 +33,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     ontologies. When ``vocabulary_id:concept_code`` does not name the ``concept_id`` of the
     end, it is named ``OMOP:<concept_id>`` instead. Either form is accepted wherever a concept is given. Exact equivalence,
     the relationships OMOP tags as equivalent, is ``skos:exactMatch`` when it is one to one
-    and ``skos:closeMatch`` otherwise, since a concept that maps to several, or that shares
-    its target, is not equivalent to it alone. Near equivalence, which includes ``Maps to``, is
+    over all of them together and ``skos:closeMatch`` otherwise, since ``skos:exactMatch`` is
+    transitive and a concept that maps to several, or that shares its target, would make them
+    exact matches of each other. Near equivalence, which includes ``Maps to``, is
     ``skos:closeMatch`` and the association ``skos:relatedMatch``.
-    Every mapping states its ``mapping_cardinality`` and carries the names of its concepts
-    as labels. Version lineage, such as
+    Every mapping states its ``mapping_cardinality``, counted over the stored mappings of its
+    SKOS predicate, which its ``cardinality_scope`` of ``predicate_id`` declares, and carries
+    the names of its concepts as labels. Version lineage, such as
     ``Concept replaced by``, and the value family, such as ``Maps to value``, which only
     completes a ``Maps to``, are not mappings. Each pair is stored in both directions, so it
     is a mapping of both concepts.
@@ -61,13 +63,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
     PLACEHOLDER_DATE: ClassVar[date] = date(1970, 1, 1)
     """The start Athena gives to a relationship without one, which dates no mapping."""
 
-    @property
-    def _mapping_predicates(self) -> dict[str, PRED_CURIE]:
-        """The SKOS predicate of each mapping relationship id."""
-        return {
-            relationship_id: self.SKOS_PREDICATES[strength]
-            for relationship_id, strength in self.kg.mapping_predicates().items()
-        }
+    CARDINALITY_SCOPE: ClassVar[list[str]] = ["predicate_id"]
+    """The slots the ``mapping_cardinality`` of a mapping is counted within."""
 
     def _mapping(
         self,
@@ -127,13 +124,12 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             all the stored mappings, in both directions of each pair, and then the
             cross-reference of each concept within the adapter's scope.
         """
-        predicates = self._mapping_predicates
-        edge_filter = EdgeFilter(predicate_ids=frozenset(predicates))
+        edge_filter = EdgeFilter(predicate_ids=frozenset(self.kg.mapping_predicates()))
         if source is not None:
             source = self.codec.vocabulary_id(source)
         if curies is None:
             yield from self._edge_mappings(
-                self.kg.mappings(None, edge_filter, source), predicates, every_edge=True
+                self.kg.mappings(None, edge_filter, source), every_edge=True
             )
             concept_filter = (
                 self._population
@@ -145,30 +141,21 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             return
         requested = as_list(curies)
         ids = self._resolve_concepts(requested)
-        yield from self._edge_mappings(
-            self.kg.mappings(ids.values(), edge_filter, source), predicates
-        )
+        yield from self._edge_mappings(self.kg.mappings(ids.values(), edge_filter, source))
         yield from self._cross_references(self.kg.concept_views(ids.values(), sort=False), source)
-
-    @staticmethod
-    def _match_predicate(predicate: PRED_CURIE, cardinality: MappingCardinality) -> PRED_CURIE:
-        """The predicate of a mapping, where ``skos:exactMatch`` holds only one to one."""
-        if predicate == SKOS_EXACT_MATCH and cardinality is not MappingCardinality.ONE_TO_ONE:
-            return SKOS_CLOSE_MATCH
-        return predicate
 
     def _edge_mappings(
         self,
         edges: Iterable[MappingView],
-        predicates: dict[str, PRED_CURIE],
         every_edge: bool = False,
     ) -> Iterator[Mapping]:
         """
         Build the mapping of each stored relationship.
 
-        The duplicated concept_code values are looked up for the edges of one batch at a time,
-        so the cost follows the edges read. When every edge is read they are found once for
-        all concept_ids, which is cheaper than a lookup per batch.
+        The duplicated concept_code values and the strength each mapping holds are looked up
+        for the edges of one batch at a time, so the cost follows the edges read. When every
+        edge is read the duplicated values are found once for all concept_ids, which is
+        cheaper than a lookup per batch.
         """
         scanned = self.kg.duplicated_concept_codes() if every_edge else None
         for batch in self.kg.batches(edges):
@@ -177,13 +164,18 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 if scanned is not None
                 else self.kg.duplicated_concept_codes(pair for edge in batch for pair in edge.codes)
             )
+            held = self.kg.held_mappings(
+                (edge.subject_id, edge.predicate_id, edge.object_id) for edge in batch
+            )
             for edge in batch:
-                yield self._edge_mapping(edge, predicates, duplicated)
+                yield self._edge_mapping(
+                    edge, held[(edge.subject_id, edge.predicate_id, edge.object_id)], duplicated
+                )
 
     def _edge_mapping(
         self,
         edge: MappingView,
-        predicates: dict[str, PRED_CURIE],
+        held: HeldMapping,
         duplicated_codes: dict[tuple[str, str], int | None],
     ) -> Mapping:
         """Build the mapping of a stored relationship, see :meth:`OMOPCodec.source_curie`."""
@@ -191,7 +183,7 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             self.codec.source_curie(
                 edge.subject_id, edge.subject_source, edge.subject_code, duplicated_codes
             ),
-            self._match_predicate(predicates[edge.predicate_id], edge.cardinality),
+            self.SKOS_PREDICATES[held.strength],
             self.codec.source_curie(
                 edge.object_id, edge.object_source, edge.object_code, duplicated_codes
             ),
@@ -202,7 +194,8 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
             mapping_date=None
             if edge.valid_start_date == self.PLACEHOLDER_DATE
             else edge.valid_start_date,
-            mapping_cardinality=edge.cardinality.value,
+            mapping_cardinality=held.cardinality.value,
+            cardinality_scope=self.CARDINALITY_SCOPE,
             comment=f"OMOP relationship {edge.predicate_id}",
         )
 
@@ -237,17 +230,13 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
         if concept_id is None:
             return
         targets = self.kg.standard_mappings([concept_id])[concept_id]
-        cardinalities = {
-            edge.object_id: edge.cardinality
-            for edge in self.kg.mappings(
-                [concept_id], EdgeFilter(predicate_ids=frozenset({MAPS_TO_RELATIONSHIP_ID}))
-            )
-        }
+        held = self.kg.held_mappings(
+            (concept_id, MAPS_TO_RELATIONSHIP_ID, other) for other in targets
+        )
         views_by_id = {
             view.concept_id: view
             for view in self.kg.concept_views((concept_id, *targets), sort=False)
         }
-        predicate = self._mapping_predicates[MAPS_TO_RELATIONSHIP_ID]
         duplicated = self.kg.duplicated_concept_codes(
             (view.vocabulary_id, view.concept_code) for view in views_by_id.values()
         )
@@ -258,7 +247,7 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 self.codec.source_curie(
                     concept_id, subject.vocabulary_id, subject.concept_code, duplicated
                 ),
-                self._match_predicate(predicate, cardinalities[other]),
+                self.SKOS_PREDICATES[held[(concept_id, MAPS_TO_RELATIONSHIP_ID, other)].strength],
                 self.codec.source_curie(
                     other, target.vocabulary_id, target.concept_code, duplicated
                 ),
@@ -266,7 +255,10 @@ class OMOPMappingProviderInterface(OMOPBasicOntologyInterface, MappingProviderIn
                 self.codec.vocabulary_curie(target.vocabulary_id),
                 subject_label=subject.concept_name,
                 object_label=target.concept_name,
-                mapping_cardinality=cardinalities[other].value,
+                mapping_cardinality=held[
+                    (concept_id, MAPS_TO_RELATIONSHIP_ID, other)
+                ].cardinality.value,
+                cardinality_scope=self.CARDINALITY_SCOPE,
             )
 
     @unsupported(

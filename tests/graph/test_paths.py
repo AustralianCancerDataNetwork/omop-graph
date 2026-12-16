@@ -357,18 +357,6 @@ def test_an_empty_path_has_no_start_and_no_nodes() -> None:
     assert GraphPath(()).nodes() == ()
 
 
-def test_the_first_standard_concept_of_a_path_is_the_first_one_met() -> None:
-    assert (
-        graph_path(
-            (1, False, "Is a", 2, False), (2, False, "Is a", 3, True)
-        ).get_first_standard_concept_id()
-        == 3
-    )
-    assert graph_path((1, True, "Is a", 2, True)).get_first_standard_concept_id() == 1
-    assert graph_path((1, False, "Is a", 2, False)).get_first_standard_concept_id() is None
-    assert GraphPath(()).get_first_standard_concept_id() is None
-
-
 def test_a_path_does_not_pass_through_a_deprecated_concept_by_default(search) -> None:
     assert search(CANCER, BEYOND, edge_filter=IS_A_FILTER) == []
 

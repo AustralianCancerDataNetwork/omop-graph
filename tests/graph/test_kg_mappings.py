@@ -16,8 +16,18 @@ from fixtures.hierarchy_cdm import (
 )
 from fixtures.mappings_cdm import (
     BRAND,
+    EQ_ONE,
+    EQ_ONE_TARGET,
+    EQ_SPLIT,
+    EQ_SPLIT_A,
+    EQ_TWICE,
+    EQ_TWICE_TARGET,
+    EQ_TWO_IDS,
+    EQ_TWO_IDS_LOINC,
+    EQ_TWO_IDS_READ,
     ICDO,
     INGREDIENT,
+    OTHER_SOURCE,
     REPLACED,
     SOURCE_ICD,
     SOURCE_READ,
@@ -34,7 +44,7 @@ from omop_graph.extensions.relationship_classification import PredicateKind, Pre
 from omop_graph.graph.capabilities.concepts import UnknownConceptError
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import ClosureMode, EdgeFilter, MappingStrength
-from omop_graph.graph.model.nodes import MappingCardinality
+from omop_graph.graph.model.nodes import HeldMapping, MappingCardinality
 from omop_graph.graph.model.scope import ACTIVE_CONCEPTS
 
 
@@ -83,19 +93,70 @@ def test_the_cardinality_counts_the_subjects_of_the_object_and_the_objects_of_th
 
 
 def test_a_mapping_has_the_cardinality_of_its_valid_relationships(kg) -> None:
-    found = {
-        (edge.subject_id, edge.object_id): edge.cardinality
-        for edge in kg.mappings(
-            [SPLIT_SOURCE, SOURCE_ICD, SOURCE_READ, STANDARD],
-            EdgeFilter(predicate_ids=frozenset({"Maps to"})),
+    edges = [
+        (SPLIT_SOURCE, "Maps to", SPLIT_A),
+        (SPLIT_SOURCE, "Maps to", SPLIT_B),
+        (SOURCE_ICD, "Maps to", STANDARD),
+        (SOURCE_READ, "Maps to", STANDARD),
+    ]
+
+    assert kg.cardinalities(edges) == dict(
+        zip(
+            edges,
+            [
+                MappingCardinality.MANY_TO_MANY,
+                MappingCardinality.ONE_TO_MANY,
+                MappingCardinality.MANY_TO_ONE,
+                MappingCardinality.MANY_TO_ONE,
+            ],
+            strict=True,
         )
+    )
+
+
+def test_a_scope_keeps_the_edges_and_counts_the_cardinality_within_it(kg) -> None:
+    maps_to = EdgeFilter(predicate_ids=frozenset({"Maps to"}))
+    scope = ConceptFilter(concept_ids=(SPLIT_SOURCE, SPLIT_A))
+
+    scoped = kg.mappings([SPLIT_SOURCE, OTHER_SOURCE], maps_to, concept_filter=scope)
+
+    assert {(e.subject_id, e.object_id) for e in scoped} == {(SPLIT_SOURCE, SPLIT_A)}
+    assert kg.cardinalities([(SPLIT_SOURCE, "Maps to", SPLIT_A)], scope) == {
+        (SPLIT_SOURCE, "Maps to", SPLIT_A): MappingCardinality.ONE_TO_ONE
     }
 
-    assert found == {
-        (SPLIT_SOURCE, SPLIT_A): MappingCardinality.MANY_TO_MANY,
-        (SPLIT_SOURCE, SPLIT_B): MappingCardinality.ONE_TO_MANY,
-        (SOURCE_ICD, STANDARD): MappingCardinality.MANY_TO_ONE,
-        (SOURCE_READ, STANDARD): MappingCardinality.MANY_TO_ONE,
+
+def test_an_exact_equivalence_holds_only_one_to_one_over_every_exact_relationship(kg) -> None:
+    edges = [
+        (EQ_ONE, "SNOMED - LOINC eq", EQ_ONE_TARGET),
+        (EQ_SPLIT, "SNOMED - LOINC eq", EQ_SPLIT_A),
+        (EQ_TWO_IDS, "SNOMED - LOINC eq", EQ_TWO_IDS_LOINC),
+        (EQ_TWO_IDS, "SNOMED - Read eq", EQ_TWO_IDS_READ),
+        (EQ_TWO_IDS_LOINC, "LOINC - SNOMED eq", EQ_TWO_IDS),
+        (EQ_TWICE, "SNOMED - LOINC eq", EQ_TWICE_TARGET),
+        (EQ_TWICE, "SNOMED - Read eq", EQ_TWICE_TARGET),
+    ]
+
+    assert kg.held_mappings(edges) == {
+        edges[0]: HeldMapping(MappingStrength.EXACT, MappingCardinality.ONE_TO_ONE),
+        edges[1]: HeldMapping(MappingStrength.CLOSE, MappingCardinality.ONE_TO_MANY),
+        edges[2]: HeldMapping(MappingStrength.CLOSE, MappingCardinality.ONE_TO_MANY),
+        edges[3]: HeldMapping(MappingStrength.CLOSE, MappingCardinality.ONE_TO_MANY),
+        edges[4]: HeldMapping(MappingStrength.CLOSE, MappingCardinality.MANY_TO_ONE),
+        edges[5]: HeldMapping(MappingStrength.EXACT, MappingCardinality.ONE_TO_ONE),
+        edges[6]: HeldMapping(MappingStrength.EXACT, MappingCardinality.ONE_TO_ONE),
+    }
+    assert kg.cardinalities(edges[2:4]) == dict.fromkeys(edges[2:4], MappingCardinality.ONE_TO_ONE)
+
+
+def test_a_close_mapping_is_counted_with_the_exact_ones_that_hold_as_close(kg) -> None:
+    maps_to = (EQ_TWO_IDS, "Maps to", EQ_TWO_IDS_LOINC)
+    icdo = (ICDO, "ICDO - SNOMED", STANDARD)
+
+    assert kg.cardinalities([maps_to])[maps_to] is MappingCardinality.ONE_TO_ONE
+    assert kg.held_mappings([maps_to, icdo]) == {
+        maps_to: HeldMapping(MappingStrength.CLOSE, MappingCardinality.ONE_TO_MANY),
+        icdo: HeldMapping(MappingStrength.RELATED, MappingCardinality.ONE_TO_ONE),
     }
 
 
@@ -133,6 +194,8 @@ def test_the_mapping_predicates_are_those_classified_as_mappings(kg) -> None:
         "Mapped from": MappingStrength.CLOSE,
         "SNOMED - LOINC eq": MappingStrength.EXACT,
         "LOINC - SNOMED eq": MappingStrength.EXACT,
+        "SNOMED - Read eq": MappingStrength.EXACT,
+        "Read - SNOMED eq": MappingStrength.EXACT,
         "Brand name of": MappingStrength.CLOSE,
         "Has brand name": MappingStrength.CLOSE,
         "ICDO - SNOMED": MappingStrength.RELATED,

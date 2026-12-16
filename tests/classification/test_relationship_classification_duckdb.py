@@ -150,10 +150,17 @@ def test_an_older_duckdb_classification_raises_one_error_naming_the_columns(duck
     _seed_duckdb_vocabulary(duckdb_db.committing_engine)
     cli.relationship_classification(resolved=duckdb_db.resolved)
     with duckdb_db.committing_engine.begin() as connection:
-        connection.execute(sa.text("ALTER TABLE relationship_mapping DROP COLUMN generalises"))
+        connection.execute(
+            sa.text(
+                "CREATE TABLE older AS SELECT relationship_id, predicate_kind, "
+                "predicate_subkind, direction, generalises FROM relationship_mapping"
+            )
+        )
+        connection.execute(sa.text("DROP TABLE relationship_mapping"))
+        connection.execute(sa.text("ALTER TABLE older RENAME TO relationship_mapping"))
 
     with (
         cdm_session_factory(resolved=duckdb_db.resolved)() as session,
-        pytest.raises(StaleClassificationError, match="lacks the columns.*generalises"),
+        pytest.raises(StaleClassificationError, match="lacks the columns.*companion_of"),
     ):
         load_relationship_mapping(session)

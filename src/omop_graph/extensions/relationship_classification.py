@@ -120,6 +120,8 @@ class RelationshipMapping(ReferenceTable, CDMTableBase, Base):
     Extensions table: Maps standard OMOP relationship_ids to
     their parent (predicate_kind - one of PredicateKind) and more fine-grained subclasses.
     Hierarchy relationships also have a direction, and a relationship may generalise.
+    A companion, such as ``Maps to value``, names the relationship it adds to in
+    ``companion_of``.
     """
 
     __tablename__ = "relationship_mapping"
@@ -143,6 +145,9 @@ class RelationshipMapping(ReferenceTable, CDMTableBase, Base):
     )
     generalises: so.Mapped[bool] = so.mapped_column(
         sa.Boolean, nullable=False, default=False, server_default=sa.false()
+    )
+    companion_of: so.Mapped[str | None] = so.mapped_column(
+        sa.ForeignKey(role_fk(Role.VOCAB, "relationship.relationship_id")), nullable=True
     )
 
     # Must match RelationshipClass's schema, or SQLAlchemy silently builds a second, unlinked Table object.
@@ -199,6 +204,7 @@ class RelationshipMappingElement:
     predicate_subkind: str
     direction: HierarchyDirection | None
     generalises: bool
+    companion_of: str | None
 
     @classmethod
     def from_relationship_mapping_entry(cls, entry) -> "RelationshipMappingElement":
@@ -208,6 +214,7 @@ class RelationshipMappingElement:
             predicate_subkind=entry.predicate_subkind,
             direction=HierarchyDirection(entry.direction) if entry.direction else None,
             generalises=bool(entry.generalises),
+            companion_of=entry.companion_of,
         )
 
 

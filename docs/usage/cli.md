@@ -30,7 +30,7 @@ This command loads the classification of the OMOP relationships into the databas
 The standard OMOP `relationship` table provides basic metadata, but lacks unified semantic "kinds" out of the box. The `KnowledgeGraph` reads this classification when it starts, and skips the edges of any relationship without one.
 
 !!! warning "Run it again after upgrading"
-    The command drops and recreates both classification tables. A database classified by an earlier release has no `direction` column on `relationship_class` and no `generalises` column on `relationship_mapping`, and the `KnowledgeGraph` refuses to start on it with an error naming this command.
+    The command drops and recreates both classification tables. A database classified by an earlier release has no `direction` column on `relationship_class` and no `generalises` or `companion_of` column on `relationship_mapping`, and the `KnowledgeGraph` refuses to start on it with an error naming this command.
 
 ### Prerequisites
 1. Prepopulated OMOP CDM (e.g. using [`omop-alchemy load-vocab-source`](https://australiancancerdatanetwork.github.io/OMOP_Alchemy/getting-started/maintenance/))
@@ -69,6 +69,7 @@ Before any existing classification table is dropped, the load fails with the off
 - a mapping row's `r_name` differs from that relationship's CDM `relationship_name`, or a `relationship_id` is mapped more than once
 - a `Hierarchy` row has no `up` or `down` `direction`, another row has one, or a `Hierarchy` relationship and its CDM reverse are not both `Hierarchy` with opposite directions
 - a `generalises` cell is not empty, `true` or `false`, a relationship that cannot generalise is `true` (see [Generalising Relationships](../graph/edges.md#generalising-relationships)), or a relationship and its CDM reverse are both `true`
+- a `companion_of` names a relationship without a row in `predicate_mapping.csv` or not in the CDM, or is set on a row outside the `Value mapping` subkind
 
 Two findings are logged as warnings with their ids and counts, and fail the load under `--strict`, which the tests of omop-graph use:
 
@@ -81,4 +82,4 @@ A failed check prints its message and exits with code 1.
 
 ### After upgrading
 
-A database loaded by an earlier release lacks the `direction` and `generalises` columns of `relationship_mapping`. The `KnowledgeGraph` then raises a `StaleClassificationError` that names the missing columns and this command. Run the command again to load the current schema. A read-only DuckDB file has to be rebuilt.
+A database loaded by an earlier release lacks the `direction`, `generalises` and `companion_of` columns of `relationship_mapping`. The `KnowledgeGraph` then raises a `StaleClassificationError` that names the missing columns and this command. Run the command again to load the current schema. A read-only DuckDB file has to be rebuilt.

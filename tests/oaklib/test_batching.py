@@ -141,7 +141,8 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
     "ohdsi_ancestry_up": lambda a: a.kg.ohdsi_ancestry(IDS[:-1]),
     "ohdsi_ancestry_down": lambda a: a.kg.ohdsi_ancestry(IDS[:-1], HierarchyDirection.DOWN),
     "standardise": lambda a: a.kg.standardise(IDS),
-    "standard_concept": lambda a: a.kg.standard_concept(IDS),
+    "standardisation_groups": lambda a: a.kg.standardisation_groups(IDS),
+    "companions": lambda a: a.kg.companions(IDS),
     "standard_mappings": lambda a: a.kg.standard_mappings(IDS),
     "replacements": lambda a: a.kg.replacements(IDS),
     "mappings": lambda a: set(a.kg.mappings(IDS)),
@@ -164,6 +165,7 @@ CALLS: dict[str, Callable[[OMOPAlchemyImplementation], Any]] = {
 
 SWEPT_METHODS = {
     "closure",
+    "companions",
     "concept_views",
     "edges",
     "edges_between",
@@ -179,8 +181,8 @@ SWEPT_METHODS = {
     "relationships",
     "replacements",
     "search",
-    "standard_concept",
     "standard_mappings",
+    "standardisation_groups",
     "standardise",
     "synonyms",
     "translations",

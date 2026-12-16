@@ -39,15 +39,17 @@ from sqlalchemy import (
     Table,
     and_,
     case,
+    distinct,
     exists,
     func,
     literal,
     or_,
     select,
     true,
+    union,
 )
 from sqlalchemy.orm import InstrumentedAttribute, aliased
-from sqlalchemy.sql import ColumnElement, Select
+from sqlalchemy.sql import ColumnElement, CompoundSelect, Select
 
 from ..extensions.relationship_classification import HierarchyDirection
 from .model.counts import Grouping
@@ -503,7 +505,9 @@ def q_edges(
     return stmt
 
 
-def _passes(through: ConceptFilter, concept_id: ColumnElement[int]) -> ColumnElement[bool]:
+def _passes(
+    through: ConceptFilter, concept_id: ColumnElement[int] | InstrumentedAttribute[int]
+) -> ColumnElement[bool]:
     """Correlated test that the concept with concept_id is one that through selects."""
     return exists(
         _apply_scope(select(Concept.concept_id).where(Concept.concept_id == concept_id), through)
@@ -606,15 +610,27 @@ def q_closure(
     )
 
 
+def _both_ends_in_scope(stmt: Select, concept_filter: ConceptFilter | None) -> Select:
+    """Restrict stmt to the relationships whose two concepts concept_filter selects."""
+    if concept_filter is None or concept_filter.is_empty():
+        return stmt
+    return stmt.where(
+        _passes(concept_filter, Concept_Relationship.concept_id_1),
+        _passes(concept_filter, Concept_Relationship.concept_id_2),
+    )
+
+
 def q_shared_ends(
-    concept_ids: Iterable[int], predicate_ids: Iterable[str], at_subject: bool
+    concept_ids: Iterable[int],
+    predicate_ids: Iterable[str],
+    at_subject: bool,
+    concept_filter: ConceptFilter | None = None,
 ) -> Select:
     """
     Count the valid relationships of each id that have each of some concepts at one end.
 
     Self relationships are not counted, since they are not mappings. The counts give the
-    cardinality of the rows of :func:`q_mappings`, and are queried apart from them, see
-    :meth:`MappingsMixin._shared_ends`.
+    cardinality of relationships, see :meth:`MappingsMixin.cardinalities`.
 
     Parameters
     ----------
@@ -624,6 +640,8 @@ def q_shared_ends(
         The relationship ids to count.
     at_subject : bool
         Count by the first concept of the relationships, or by the second if False.
+    concept_filter : ConceptFilter, optional
+        Count only the relationships whose two concepts it selects. None counts all.
 
     Returns
     -------
@@ -631,28 +649,99 @@ def q_shared_ends(
         A statement selecting ``concept_id``, ``relationship_id`` and ``n``.
     """
     end = Concept_Relationship.concept_id_1 if at_subject else Concept_Relationship.concept_id_2
-    return (
-        select(
-            end.label("concept_id"), Concept_Relationship.relationship_id, func.count().label("n")
-        )
-        .where(
+    stmt = select(
+        end.label("concept_id"), Concept_Relationship.relationship_id, func.count().label("n")
+    ).where(
+        in_values(end, concept_ids),
+        in_values(Concept_Relationship.relationship_id, predicate_ids),
+        Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
+        normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
+    )
+    return _both_ends_in_scope(stmt, concept_filter).group_by(
+        end, Concept_Relationship.relationship_id
+    )
+
+
+def q_distinct_ends(
+    concept_ids: Iterable[int],
+    at_subject: bool,
+    predicate_ids: Iterable[str],
+    guarded_ids: Iterable[str] = (),
+) -> Select:
+    """
+    Count, for each of some concepts at one end, the distinct concepts at the other end.
+
+    The valid relationships of predicate_ids are counted, and those of guarded_ids that are
+    not one to one among guarded_ids: another valid relationship of guarded_ids shares their
+    subject but not their object, or their object but not their subject. A pair stored under
+    several ids counts once. Self relationships are not counted.
+
+    Parameters
+    ----------
+    concept_ids : Iterable[int]
+        The concepts at the end that is counted.
+    at_subject : bool
+        Count by the first concept of the relationships, or by the second if False.
+    predicate_ids : Iterable[str]
+        The relationship ids that are always counted.
+    guarded_ids : Iterable[str]
+        The relationship ids counted only where they are not one to one among themselves.
+
+    Returns
+    -------
+    Select
+        A statement selecting ``concept_id`` and ``n``.
+    """
+    guarded = tuple(guarded_ids)
+    end, other = (
+        (Concept_Relationship.concept_id_1, Concept_Relationship.concept_id_2)
+        if at_subject
+        else (Concept_Relationship.concept_id_2, Concept_Relationship.concept_id_1)
+    )
+
+    def ends_of(relationship_ids: tuple[str, ...]) -> Select:
+        return select(end.label("concept_id"), other.label("other")).where(
             in_values(end, concept_ids),
-            in_values(Concept_Relationship.relationship_id, predicate_ids),
+            in_values(Concept_Relationship.relationship_id, relationship_ids),
             Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
             normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
         )
-        .group_by(end, Concept_Relationship.relationship_id)
+
+    pairs: Select | CompoundSelect = ends_of(tuple(predicate_ids))
+    if guarded:
+        Shared = aliased(Concept_Relationship)
+        not_one_to_one = exists(
+            select(Shared.concept_id_1).where(
+                in_values(Shared.relationship_id, guarded),
+                Shared.concept_id_1 != Shared.concept_id_2,
+                normalised_flag_expr(Shared.invalid_reason).is_(None),
+                or_(
+                    and_(
+                        Shared.concept_id_1 == Concept_Relationship.concept_id_1,
+                        Shared.concept_id_2 != Concept_Relationship.concept_id_2,
+                    ),
+                    and_(
+                        Shared.concept_id_2 == Concept_Relationship.concept_id_2,
+                        Shared.concept_id_1 != Concept_Relationship.concept_id_1,
+                    ),
+                ),
+            )
+        )
+        pairs = union(pairs, ends_of(guarded).where(not_one_to_one))
+    counted = pairs.subquery()
+    return select(counted.c.concept_id, func.count(distinct(counted.c.other)).label("n")).group_by(
+        counted.c.concept_id
     )
 
 
 def q_mappings(
-    concept_ids: tuple[int, ...] | None, edge_filter: EdgeFilter, source: str | None = None
+    concept_ids: tuple[int, ...] | None,
+    edge_filter: EdgeFilter,
+    source: str | None = None,
+    concept_filter: ConceptFilter | None = None,
 ) -> tuple[Select, ...]:
     """
     Query the edges of edge_filter with the vocabulary_id, concept_code and concept_name of their concepts.
-
-    The rows have no cardinality. Counting it in this statement costs more than counting it
-    apart, see :func:`q_shared_ends`.
 
     Parameters
     ----------
@@ -664,6 +753,8 @@ def q_mappings(
     source : str, optional
         Only edges with this vocabulary on either side. It is two queries, one for each
         side, since a condition on either side of the join cannot use an index.
+    concept_filter : ConceptFilter, optional
+        Only edges whose two concepts it selects. None selects all.
 
     Returns
     -------
@@ -693,7 +784,7 @@ def q_mappings(
             .where(Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2)
             .where(side(Subject, Object))
         )
-        stmt = _filter_concept_relationships(stmt, edge_filter)
+        stmt = _both_ends_in_scope(_filter_concept_relationships(stmt, edge_filter), concept_filter)
         if concept_ids is not None:
             stmt = stmt.where(in_values(Concept_Relationship.concept_id_1, concept_ids))
         return stmt

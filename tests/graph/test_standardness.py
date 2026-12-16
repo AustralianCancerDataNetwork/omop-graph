@@ -122,7 +122,6 @@ def test_a_deprecated_concept_without_a_replacement_has_no_replacement_key(kg) -
 
 def test_a_concept_with_a_maps_to_target_stands_for_it_alone(kg) -> None:
     assert kg.standardise([SOURCE_WITH_EQUIVALENT]) == {SOURCE_WITH_EQUIVALENT: (STANDARD,)}
-    assert kg.standard_concept([SOURCE_WITH_EQUIVALENT]) == {SOURCE_WITH_EQUIVALENT: STANDARD}
 
 
 def test_a_concept_without_a_maps_to_target_stands_for_the_ends_of_its_other_edges(kg) -> None:
