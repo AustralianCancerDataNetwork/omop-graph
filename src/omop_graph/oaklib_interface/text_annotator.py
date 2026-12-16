@@ -109,8 +109,9 @@ class OMOPTextAnnotatorInterface(OMOPBaseInterface, TextAnnotatorInterface):
         Returns
         -------
         Iterator[TextAnnotation]
-            One annotation per grounded concept. Nothing is yielded when the text
-            does not ground.
+            One annotation per standard concept the text grounds to, best first, without
+            companions. :func:`ground_term` returns the groups. Nothing is yielded when the
+            text does not ground.
 
         Raises
         ------

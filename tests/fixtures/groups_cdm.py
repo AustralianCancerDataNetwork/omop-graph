@@ -5,7 +5,10 @@ The cases follow OMOP rows. SMOKER_SOURCE maps to two Observations and has a val
 SNOMED Ex-smoker does. ACCIDENT_SOURCE maps to an Observation and has a Device as its value,
 as ICD10CM Y82.8 does. VALUE_ONLY_SOURCE has a value and no target. MEASURED is standard and
 has a unit. BREECH_SOURCE, a Condition, maps to a Condition and to an Observation, as ICD10CM
-10040 does. RETIRED_SOURCE has no ``Maps to`` and is replaced by a standard concept. Each
+10040 does. RETIRED_SOURCE has no ``Maps to`` and is replaced by a standard concept.
+SMOKER_COPY shares the label, targets and value of SMOKER_SOURCE, as the upgraded SNOMED
+Ex-smoker concepts do, and SMOKER_PLAIN shares them without the value. HISTORY_SOURCE maps to
+HISTORY under its label, and HISTORY_RETIRED, also under that label, is replaced by it. Each
 relationship is stored with its reverse, so the values and units point back to their sources.
 """
 
@@ -29,6 +32,7 @@ from omop_graph.extensions.relationship_classification import PredicateKind
 SMOKER_SOURCE, HISTORY, NO_TOBACCO, SMOKER_VALUE = range(700, 704)
 ACCIDENT_SOURCE, ACCIDENT, DEVICE, VALUE_ONLY_SOURCE = range(704, 708)
 MEASURED, YEAR, BREECH_SOURCE, BREECH, BREECH_OBSERVATION, RETIRED_SOURCE = range(708, 714)
+SMOKER_COPY, SMOKER_PLAIN, HISTORY_SOURCE, HISTORY_RETIRED = range(714, 718)
 
 PAIRS = (
     ("Maps to", "Mapped from", PredicateKind.IDENTITY, "Near equivalence", None),
@@ -77,6 +81,12 @@ def groups_cdm() -> Generator[sessionmaker[Session]]:
         concept(BREECH, "Breech delivery"),
         concept(BREECH_OBSERVATION, "Breech presentation", domain_id="Observation"),
         concept(RETIRED_SOURCE, "Retired term", standard_concept=None, domain_id="Observation"),
+        concept(SMOKER_COPY, "Ex smoker term", standard_concept=None, domain_id="Observation"),
+        concept(SMOKER_PLAIN, "Ex smoker term", standard_concept=None, domain_id="Observation"),
+        concept(HISTORY_SOURCE, "History of event", standard_concept=None, domain_id="Observation"),
+        concept(
+            HISTORY_RETIRED, "History of event", standard_concept=None, domain_id="Observation"
+        ),
         *(relationship(r, reverse) for r, reverse, *_ in PAIRS),
         *(relationship_class(kind, subkind) for kind, subkind in {(p[2], p[3]) for p in PAIRS}),
         *(
@@ -93,6 +103,13 @@ def groups_cdm() -> Generator[sessionmaker[Session]]:
         *edge_pair(BREECH_SOURCE, "Maps to", "Mapped from", BREECH),
         *edge_pair(BREECH_SOURCE, "Maps to", "Mapped from", BREECH_OBSERVATION),
         *edge_pair(RETIRED_SOURCE, "Concept replaced by", "Concept replaces", HISTORY),
+        *edge_pair(SMOKER_COPY, "Maps to", "Mapped from", HISTORY),
+        *edge_pair(SMOKER_COPY, "Maps to", "Mapped from", NO_TOBACCO),
+        *edge_pair(SMOKER_COPY, "Maps to value", "Value mapped from", SMOKER_VALUE),
+        *edge_pair(SMOKER_PLAIN, "Maps to", "Mapped from", HISTORY),
+        *edge_pair(SMOKER_PLAIN, "Maps to", "Mapped from", NO_TOBACCO),
+        *edge_pair(HISTORY_SOURCE, "Maps to", "Mapped from", HISTORY),
+        *edge_pair(HISTORY_RETIRED, "Concept replaced by", "Concept replaces", HISTORY),
     ]
     with sqlite_cdm(rows) as sessions:
         yield sessions

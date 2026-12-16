@@ -241,6 +241,8 @@ for annotation in adapter.annotate_text("atrial fibrillation", configuration=con
     print(f"Match: {annotation.object_label} ({annotation.object_id})")
 ```
 
+* Each annotation is one standard concept the text means, best first. An annotation cannot say which concepts belong together, so SNOMED "Ex-smoker" (4310250) yields "History of event" and "Currently doesn't use tobacco or its derivatives" as two annotations, and the value "Cigarette smoker" of its `Maps to value` not at all. `ground_term` returns the groups with their roles, companions, fallbacks and scores, see [Groups](../reasoning/grounding.md#groups).
+* `confidence` is not set, since grounding scores are not on the 0 to 1 scale it requires.
 * `annotate_text` yields nothing when the text does not ground, as a sentence such as `"patient has cancer"` usually does not.
 * `limit` caps the number of annotations, and `token_exclusion_list` drops tokens from the text before grounding.
 * `sources`, `categories`, `model` and `include_aliases` have no effect. An info message names the ones that were set.

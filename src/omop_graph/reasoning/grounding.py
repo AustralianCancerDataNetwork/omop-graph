@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -27,7 +27,7 @@ from omop_graph.graph.capabilities.embeddings import EmbeddingModelNotRegistered
 from omop_graph.graph.kg import KnowledgeGraph
 from omop_graph.graph.model.edges import GROUNDING_FILTER, IDENTITY_FILTER, EdgeFilter
 from omop_graph.graph.model.matches import LabelMatchKind
-from omop_graph.graph.model.nodes import GroupEntry
+from omop_graph.graph.model.nodes import GroupEntry, GroupRole
 from omop_graph.graph.model.scope import ANY_STANDARD_CONCEPTS
 from omop_graph.reasoning.resolvers import (
     EmbeddingResolver,
@@ -114,12 +114,15 @@ class GroundedGroup:
     companions : tuple[GroupEntry, ...]
         The companions of the candidate, such as the end of its ``Maps to value``. They are
         not scored and not paired with a standard concept.
+    merged_ids : tuple[int, ...]
+        The candidates whose groups were merged into this one, best first.
     """
 
     concept_id: int
     concept_name: str
     targets: tuple[StandardConceptWithScore, ...]
     companions: tuple[GroupEntry, ...] = ()
+    merged_ids: tuple[int, ...] = ()
 
     @property
     def total_score(self) -> float:
@@ -174,6 +177,23 @@ def _grouped(
         for candidate_id, reached in by_candidate.items()
     ]
     return sorted(groups, key=lambda group: group.total_score, reverse=True)
+
+
+def _merged(groups: Sequence[GroundedGroup]) -> list[GroundedGroup]:
+    """Keep the first of the groups with the same targets, roles and companions, noting the others."""
+    kept: dict[tuple[frozenset[tuple[int, GroupRole]], frozenset[GroupEntry]], GroundedGroup] = {}
+    for group in groups:
+        key = (
+            frozenset((target.concept_id, target.role) for target in group.targets),
+            frozenset(group.companions),
+        )
+        first = kept.get(key)
+        kept[key] = (
+            group
+            if first is None
+            else replace(first, merged_ids=(*first.merged_ids, group.concept_id))
+        )
+    return list(kept.values())
 
 
 def _query_text_with_context(query: str, context: str | None) -> str:
@@ -263,6 +283,7 @@ def ground_term(
     constraints: GroundingConstraints,
     max_candidates: int | None = None,
     context: str | None = None,
+    merge_same_groups: bool = False,
 ) -> list[GroundedGroup]:
     """
     Ground a text string to ranked groups of standard OMOP concepts, one per candidate.
@@ -292,6 +313,9 @@ def ground_term(
     context : str, optional
         Additional free-form context folded into the on-demand query-embedding
         text. Has no effect when ``query_embedding`` is supplied directly.
+    merge_same_groups : bool
+        Merge groups with the same targets, roles and companions into the best of them, which
+        lists the other candidates in ``merged_ids``. Merging comes before ``max_candidates``.
 
     Returns
     -------
@@ -412,4 +436,6 @@ def ground_term(
     )
 
     groups = _grouped(kg, standard_concepts_with_score, constraints.edge_filter)
+    if merge_same_groups:
+        groups = _merged(groups)
     return groups[:max_candidates] if max_candidates is not None else groups
