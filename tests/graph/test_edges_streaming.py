@@ -7,6 +7,8 @@ from collections.abc import Iterator
 import pytest
 import sqlalchemy as sa
 from fixtures.cdm_builders import concept, edge, is_a_classification, sqlite_cdm
+from sqlalchemy import event
+from sqlalchemy.orm import sessionmaker
 
 from omop_graph.extensions.relationship_classification import PredicateKind
 from omop_graph.graph.kg import KnowledgeGraph
@@ -38,12 +40,13 @@ def _stream_flags(kg: KnowledgeGraph, read) -> list[bool]:
         if "concept_relationship" in statement:
             flags.append(bool(context.execution_options.get("stream_results")))
 
-    engine = kg.session_factory.kw["bind"]
-    sa.event.listen(engine, "before_cursor_execute", record)
+    with kg.session_factory() as session:
+        engine = session.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
     try:
         read()
     finally:
-        sa.event.remove(engine, "before_cursor_execute", record)
+        event.remove(engine, "before_cursor_execute", record)
     return flags
 
 
@@ -88,19 +91,19 @@ def test_a_traversal_of_a_hub_keeps_the_lowest_ids_that_fit_the_node_budget(
 def test_on_postgresql_iter_edges_reads_through_a_server_side_cursor_and_edges_does_not(
     mock_cdm_engine: sa.Engine,
 ) -> None:
-    kg = KnowledgeGraph(sa.orm.sessionmaker(bind=mock_cdm_engine))
+    kg = KnowledgeGraph(sessionmaker(bind=mock_cdm_engine))
     named: list[bool] = []
 
     def record(conn, cursor, statement, parameters, context, executemany) -> None:
         if "concept_relationship" in statement:
             named.append(getattr(cursor, "name", None) is not None)
 
-    sa.event.listen(mock_cdm_engine, "after_cursor_execute", record)
+    event.listen(mock_cdm_engine, "after_cursor_execute", record)
     try:
         with kg.session_factory() as session:
             list(kg.iter_edges(session, 900001, "out", EdgeFilter(active_only=False)))
         kg.edges(900001, "out", EdgeFilter(active_only=False))
     finally:
-        sa.event.remove(mock_cdm_engine, "after_cursor_execute", record)
+        event.remove(mock_cdm_engine, "after_cursor_execute", record)
 
     assert named == [True, False]
