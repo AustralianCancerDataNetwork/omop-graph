@@ -466,6 +466,26 @@ def test_embedding_resolver_passes_its_limit_as_k_and_its_concept_filter_as_the_
     assert call.kwargs["concept_filter"] == scope
 
 
+def test_embedding_resolver_hands_the_store_a_scope_that_requires_active_concepts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(resolvers_ext, "HAS_OMOP_EMB", True)
+    interface = _registered_interface()
+    interface.get_nearest_concepts.return_value = ((),)
+    kg = _bare_graph(_configuration(), interface)
+    monkeypatch.setattr(kg, "concept_views", Mock(return_value=()), raising=False)
+
+    resolvers_ext.EmbeddingResolver().get_matches(
+        kg=kg,
+        query="kidney cancer",
+        concept_filter=ConceptFilter(require_active=True),
+        limit=5,
+        query_embedding=np.zeros((1, 3), dtype=np.float32),
+    )
+
+    assert interface.get_nearest_concepts.call_args.kwargs["concept_filter"].require_active is True
+
+
 def test_embedding_resolver_returns_nothing_without_a_store_or_a_registered_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
