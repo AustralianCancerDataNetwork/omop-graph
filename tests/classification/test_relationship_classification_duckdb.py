@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 
 import pytest
 import sqlalchemy as sa
@@ -121,14 +122,17 @@ def test_relationship_classification_runs_and_is_idempotent_on_duckdb(duckdb_db,
         ) == len(expected_mappings)
 
 
-def test_packaged_classification_loads_under_strict_mode_on_duckdb(duckdb_db):
+@pytest.mark.parametrize("vocab_schema", [None, "voc"], ids=["colocated", "own_schema"])
+def test_packaged_classification_loads_under_strict_mode_on_duckdb(duckdb_db, vocab_schema):
+    resolved = replace(duckdb_db.resolved, vocab_schema=vocab_schema)
+    primary, vocab = resolved.create_engines()
     with ATHENA_RELATIONSHIPS.open(encoding="utf-8", newline="") as source:
         athena = list(csv.DictReader(source))
-    _seed_duckdb_vocabulary(duckdb_db.committing_engine, athena)
+    _seed_duckdb_vocabulary(vocab, athena)
 
-    cli.relationship_classification(strict=True, resolved=duckdb_db.resolved)
+    cli.relationship_classification(strict=True, resolved=resolved)
 
-    with duckdb_db.committing_engine.connect() as connection:
+    with primary.connect() as connection:
         mapped = connection.scalar(sa.select(sa.func.count()).select_from(RelationshipMapping))
         with_direction = connection.scalar(
             sa.select(sa.func.count()).where(RelationshipMapping.direction.is_not(None))
@@ -141,9 +145,23 @@ def test_packaged_classification_loads_under_strict_mode_on_duckdb(duckdb_db):
         generalising = connection.scalar(
             sa.select(sa.func.count()).where(RelationshipMapping.generalises.is_(True))
         )
+        checks = (
+            connection.execute(
+                sa.text(
+                    "SELECT constraint_text FROM duckdb_constraints() "
+                    "WHERE table_name = 'relationship_class' AND constraint_type = 'CHECK'"
+                )
+            )
+            .scalars()
+            .all()
+        )
     assert mapped == len(athena)
     assert with_direction == hierarchy > 0
     assert generalising > 0
+    assert any(
+        "predicate_kind" in check and all(f"'{kind.value}'" in check for kind in PredicateKind)
+        for check in checks
+    )
 
 
 def test_an_older_duckdb_classification_raises_one_error_naming_the_columns(duckdb_db):
