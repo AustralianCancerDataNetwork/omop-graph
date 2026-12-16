@@ -106,6 +106,7 @@ groups = ground_term(
 * The same standard concept can be in several groups, once for each candidate that reaches it.
 * `within_domain` applies to each target and each companion on its own. Most companions are in another domain than their source: every `Maps to unit` and two thirds of `Maps to value`. The default therefore drops them. Set `within_domain=False` to keep them.
 * A candidate with a companion and no standard concept has no group.
+* `merge_same_groups=True` merges groups with the same targets, roles and companions into the best of them, whose `merged_ids` lists the other candidates. Merging comes before `max_candidates`.
 * `ranked_standard_concepts(groups)` flattens the groups to each standard concept once, with its best score, best first.
 
 ## Scoring
