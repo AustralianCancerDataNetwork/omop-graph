@@ -675,7 +675,7 @@ def q_distinct_ends(
             in_values(end, concept_ids),
             in_values(Concept_Relationship.relationship_id, relationship_ids),
             Concept_Relationship.concept_id_1 != Concept_Relationship.concept_id_2,
-            normalised_flag_expr(Concept_Relationship.invalid_reason).is_(None),
+            Concept_Relationship.is_valid_expr(),
         )
         return _both_ends_in_scope(stmt, concept_filter)
 
@@ -686,7 +686,7 @@ def q_distinct_ends(
             select(Shared.concept_id_1).where(
                 in_values(Shared.relationship_id, guarded),
                 Shared.concept_id_1 != Shared.concept_id_2,
-                normalised_flag_expr(Shared.invalid_reason).is_(None),
+                Shared.is_valid_expr(),
                 or_(
                     and_(
                         Shared.concept_id_1 == Concept_Relationship.concept_id_1,
