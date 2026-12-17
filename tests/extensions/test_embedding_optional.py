@@ -7,10 +7,12 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
-from fixtures.embedding_store import sqlite_vec_reader
+from fixtures.embedding_store import STORE_MODEL, sqlite_vec_reader, sqlite_vec_store
 from fixtures.helpers import resolved_model
+from fixtures.search_cdm import CANCER, CONTAINING, PREFIXED, search_cdm
 from omop_alchemy.cdm.query import ConceptFilter
 from omop_emb import MetricType
+from omop_emb.interface import EmbeddingReaderInterface
 
 from omop_graph.graph.capabilities import embeddings as emb_module
 from omop_graph.graph.capabilities.embeddings import (
@@ -214,6 +216,47 @@ def test_the_scope_reaches_the_store_with_its_classification_flag() -> None:
     assert interface.get_similar_concepts.call_args.kwargs["concept_filter"] is scope
 
 
+def test_the_search_leaves_out_concepts_the_cdm_lacks_unless_told_not_to() -> None:
+    interface = _registered_interface()
+    interface.get_nearest_concepts.return_value = (("near",),)
+    interface.get_similar_concepts.return_value = (("similar",),)
+    kg = _bare_graph(_configuration(), interface)
+    vector = np.zeros(3, dtype=np.float32)
+
+    kg.nearest_concepts(vector)
+    kg.nearest_concepts(196653)
+    assert interface.get_nearest_concepts.call_args.kwargs["cdm_concepts_only"] is True
+    assert interface.get_similar_concepts.call_args.kwargs["cdm_concepts_only"] is True
+
+    kg.nearest_concepts(vector, cdm_concepts_only=False)
+    kg.nearest_concepts(196653, cdm_concepts_only=False)
+    assert interface.get_nearest_concepts.call_args.kwargs["cdm_concepts_only"] is False
+    assert interface.get_similar_concepts.call_args.kwargs["cdm_concepts_only"] is False
+
+
+def test_a_store_concept_the_cdm_lacks_does_not_take_a_slot_of_the_k_nearest() -> None:
+    missing = 999
+    store = sqlite_vec_store(
+        {missing: [1.0, 0.0], CANCER: [1.0, 0.1], PREFIXED: [1.0, 0.5], CONTAINING: [0.0, 1.0]}
+    )
+    query = np.array([1.0, 0.0], dtype=np.float32)
+
+    with search_cdm() as sessions:
+        reader = EmbeddingReaderInterface(
+            model=STORE_MODEL,
+            backend=store,
+            metric_type=MetricType.COSINE,
+            cdm_session_factory=sessions,
+        )
+        kg = _bare_graph(_configuration(), reader)
+
+        with_cdm = [m.concept_id for m in kg.nearest_concepts(query, k=2)]
+        raw_store = [m.concept_id for m in kg.nearest_concepts(query, k=2, cdm_concepts_only=False)]
+
+    assert with_cdm == [CANCER, PREFIXED]
+    assert raw_store == [missing, CANCER]
+
+
 def test_a_concept_id_is_searched_through_its_stored_vector() -> None:
     interface = _registered_interface()
     interface.get_similar_concepts.return_value = (("similar",),)
@@ -414,6 +457,7 @@ def test_grounding_searches_the_given_concepts_with_k_set_to_their_number() -> N
     call = kg.nearest_concepts.call_args
     assert call.kwargs["concept_filter"] == ConceptFilter(concept_ids=(196653, 4038835))
     assert call.kwargs["k"] == 2
+    assert call.kwargs["cdm_concepts_only"] is False
 
 
 def test_grounding_scores_nothing_without_an_embedding_store_or_matches() -> None:

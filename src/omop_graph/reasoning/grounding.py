@@ -268,6 +268,7 @@ def _embedding_matches(
             query_embedding,
             concept_filter=ConceptFilter(concept_ids=concept_ids),
             k=len(concept_ids),
+            cdm_concepts_only=False,
         )
     except EmbeddingModelNotRegisteredError as error:
         logger.info(error)

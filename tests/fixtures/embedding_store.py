@@ -17,9 +17,9 @@ from omop_emb.model_registry import registry_writer_engine
 STORE_MODEL = "test-model:v1"
 
 
-def sqlite_vec_reader(vectors: Mapping[int, Sequence[float]]) -> EmbeddingReaderInterface:
+def sqlite_vec_store(vectors: Mapping[int, Sequence[float]]) -> SQLiteVecEmbeddingBackend:
     """
-    Build an in-memory sqlite-vec store holding the given vectors, read through omop-emb.
+    Build an in-memory sqlite-vec store holding the given vectors.
 
     Parameters
     ----------
@@ -28,8 +28,8 @@ def sqlite_vec_reader(vectors: Mapping[int, Sequence[float]]) -> EmbeddingReader
 
     Returns
     -------
-    EmbeddingReaderInterface
-        The reader of the stored model ``STORE_MODEL``.
+    SQLiteVecEmbeddingBackend
+        The store, which holds the model ``STORE_MODEL``.
     """
     database = Resolver(
         StackConfig.for_session(
@@ -61,6 +61,23 @@ def sqlite_vec_reader(vectors: Mapping[int, Sequence[float]]) -> EmbeddingReader
         ],
         embeddings=matrix,
     )
+    return backend
+
+
+def sqlite_vec_reader(vectors: Mapping[int, Sequence[float]]) -> EmbeddingReaderInterface:
+    """
+    Build an in-memory sqlite-vec store holding the given vectors, read through omop-emb.
+
+    Parameters
+    ----------
+    vectors : Mapping[int, Sequence[float]]
+        The vector of each concept the store holds, all of one length.
+
+    Returns
+    -------
+    EmbeddingReaderInterface
+        The reader of the stored model ``STORE_MODEL``.
+    """
     return EmbeddingReaderInterface(
-        model=STORE_MODEL, backend=backend, metric_type=MetricType.COSINE
+        model=STORE_MODEL, backend=sqlite_vec_store(vectors), metric_type=MetricType.COSINE
     )

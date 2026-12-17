@@ -385,6 +385,7 @@ class EmbeddingsMixin(GraphCore):
         *,
         concept_filter: ConceptFilter = ALL_CONCEPTS,
         k: int | None = None,
+        cdm_concepts_only: bool = True,
     ) -> tuple[NearestConceptMatch, ...]:
         """
         Find the concepts whose stored embeddings are nearest to a query.
@@ -400,6 +401,11 @@ class EmbeddingsMixin(GraphCore):
             truncate.
         k : int, optional
             The most matches to return, the default of the store when omitted.
+        cdm_concepts_only : bool
+            Whether concepts the CDM lacks are left out before the nearest ``k`` are chosen,
+            so a store that holds such concepts still returns ``k`` matches. The first search
+            builds the list of stored concepts the CDM lacks, once per graph. Pass False
+            when ``concept_filter`` already names concepts of the CDM.
 
         Returns
         -------
@@ -420,11 +426,15 @@ class EmbeddingsMixin(GraphCore):
             query = self.embed_text(query)
         reader = self._registered()
         if isinstance(query, int | np.integer):
-            return reader.get_similar_concepts(int(query), k, concept_filter=concept_filter)[0]
+            return reader.get_similar_concepts(
+                int(query), k, concept_filter=concept_filter, cdm_concepts_only=cdm_concepts_only
+            )[0]
         vector = np.atleast_2d(query)
         if vector.shape[0] != 1:
             raise ValueError(f"nearest_concepts takes one query vector, got {vector.shape[0]}.")
-        return reader.get_nearest_concepts(vector, concept_filter=concept_filter, k=k)[0]
+        return reader.get_nearest_concepts(
+            vector, concept_filter=concept_filter, k=k, cdm_concepts_only=cdm_concepts_only
+        )[0]
 
     @requires_embeddings
     def concept_embeddings(self, concept_ids: Iterable[int]) -> dict[int, np.ndarray]:
