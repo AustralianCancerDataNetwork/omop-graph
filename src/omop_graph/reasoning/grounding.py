@@ -269,7 +269,7 @@ def _embedding_matches(
             concept_filter=ConceptFilter(concept_ids=concept_ids),
             k=len(concept_ids),
             # The filter names concepts read from the CDM -> none can be missing
-            # False prevents the unnecessary and costly build of CDMScope 
+            # False prevents the unnecessary and costly build of CDMScope
             cdm_concepts_only=False,
         )
     except EmbeddingModelNotRegisteredError as error:
