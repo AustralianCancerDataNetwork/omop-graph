@@ -221,6 +221,14 @@ kg.embedding_similarity(concept_a, concept_b)  # cosine of the stored vectors
 
 Vector search returns standard concepts when the scope requires them. It cannot return classification concepts, so `include_classification` has no effect on it.
 
+#### Concepts the CDM lacks
+
+The vector store and the CDM are separate databases, so the store can hold vectors for concepts the CDM has no row for, for example a vocabulary that was embedded but never installed at your site. Such a concept is of no use to the graph, since nothing else can be read about it.
+
+`nearest_concepts` therefore leaves them out by default (`cdm_concepts_only=True`), and does so before choosing the nearest `k`. Without that, they would take places among the `k` nearest and be dropped afterwards, so a search could return fewer than `k` matches, or none, while real matches exist.
+
+The first search builds the list of stored concepts the CDM lacks, once per graph. It takes seconds for a store of millions of concepts. If there are any, the graph logs a warning with their number, and a DuckDB store with an HNSW index then scans every vector instead of using the index. Pass `cdm_concepts_only=False` to search the whole store, or when the `concept_filter` already names concepts of the CDM, as similarity scoring does. A change to the CDM after that is only picked up by a new graph, or by `kg.emb.refresh_cdm_scope()`.
+
 #### Fallback embedding calculation
 
 When some concepts in the OMOP DB have not been pre-indexed, similarity scoring will silently skip them. Setting `compute_missing_embeddings=True` instructs grounding to compute and persist the embeddings of any missing concepts before it scores them. `embedding_similarity` never writes, and raises `MissingEmbeddingError` for a concept without a vector. `embed_concepts` is the explicit write.
