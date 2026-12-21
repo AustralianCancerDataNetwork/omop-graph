@@ -33,6 +33,7 @@ from omop_alchemy.cdm.model.vocabulary import (
 )
 from omop_alchemy.cdm.query import ConceptFilter
 from omop_alchemy.statements import in_values
+from omop_alchemy.toolkit.core.concepts import AncestryColumn, AncestryDirection, ancestry_select
 from sqlalchemy import (
     Connection,
     Engine,
@@ -51,7 +52,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.sql import ColumnElement, CompoundSelect, Select
 
-from ..extensions.relationship_classification import HierarchyDirection
 from .model.counts import Grouping
 from .model.edges import EdgeFilter
 from .model.scope import ACTIVE_CONCEPTS, _apply_scope, limited
@@ -524,45 +524,6 @@ def _passes(
     )
 
 
-def q_ohdsi_ancestry(
-    concept_ids: tuple[int, ...], direction: HierarchyDirection, max_levels: int | None = None
-) -> Select:
-    """
-    Query the ``concept_ancestor`` rows of each concept.
-
-    A concept's row to itself is left out.
-
-    Parameters
-    ----------
-    concept_ids : tuple[int, ...]
-        The concepts to read the rows of.
-    direction : HierarchyDirection
-        ``UP`` reads the ancestors of each concept and ``DOWN`` its descendants.
-    max_levels : int, optional
-        Only the rows whose fewest levels of separation are at most this many.
-
-    Returns
-    -------
-    Select
-        A statement selecting (origin, other, min_levels_of_separation,
-        max_levels_of_separation).
-    """
-    near, far = (
-        (Concept_Ancestor.descendant_concept_id, Concept_Ancestor.ancestor_concept_id)
-        if direction is HierarchyDirection.UP
-        else (Concept_Ancestor.ancestor_concept_id, Concept_Ancestor.descendant_concept_id)
-    )
-    stmt = select(
-        near.label("origin"),
-        far.label("other"),
-        Concept_Ancestor.min_levels_of_separation,
-        Concept_Ancestor.max_levels_of_separation,
-    ).where(in_values(near, concept_ids), near != far)
-    if max_levels is not None:
-        stmt = stmt.where(Concept_Ancestor.min_levels_of_separation <= max_levels)
-    return stmt
-
-
 def q_closure(
     concept_ids: tuple[int, ...],
     edge_filter: EdgeFilter,
@@ -1018,65 +979,14 @@ def q_vocabulary_ids() -> Select:
     return select(Vocabulary.vocabulary_id)
 
 
-def q_concept_potential_ancestor(child_id: int, parent_id: int) -> Select:
-    """
-    Check if a parent is an ancestor of a child, level 0 between different concept_ids included.
-    """
-    return select(
-        Concept_Ancestor.ancestor_concept_id,
-        Concept_Ancestor.descendant_concept_id,
-        Concept_Ancestor.min_levels_of_separation,
-    ).where(
-        and_(
-            Concept_Ancestor.ancestor_concept_id == parent_id,
-            Concept_Ancestor.descendant_concept_id == child_id,
-            Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
-        )
-    )
-
-
-def q_concept_potential_ancestors_batch(
-    child_ids: tuple[int, ...], parent_ids: tuple[int, ...]
-) -> Select:
-    """
-    Check which of several candidate parents are ancestors of one or more children.
-
-    A concept_id is never its own ancestor, and level 0 between different concept_ids counts.
-
-    Parameters
-    ----------
-    child_ids : tuple of int
-        A tuple of descendant concept_ids for batch mode.
-    parent_ids : tuple of int
-        Candidate ancestor concept_ids to check.
-    """
-    return select(
-        Concept_Ancestor.ancestor_concept_id,
-        Concept_Ancestor.descendant_concept_id,
-        Concept_Ancestor.min_levels_of_separation,
-    ).where(
-        and_(
-            in_values(Concept_Ancestor.ancestor_concept_id, parent_ids),
-            in_values(Concept_Ancestor.descendant_concept_id, child_ids),
-            Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id,
-        )
-    )
-
-
 def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
     """
-    Count the number of ancestors for each concept_id in the batch, level 0 between different concept_ids included.
+    Count the ancestors of each concept_id, level 0 between different concept_ids included.
+
+    Reads ``omop_alchemy.toolkit.core.concepts.ancestry_select``.
     """
-    return (
-        select(
-            Concept.concept_id,
-            func.count(Concept_Ancestor.ancestor_concept_id).label("num_ancestors"),
-        )
-        .join(
-            Concept_Ancestor,
-            Concept.concept_id == Concept_Ancestor.descendant_concept_id,
-        )
-        .where(in_values(Concept.concept_id, concept_ids))
-        .where(Concept_Ancestor.ancestor_concept_id != Concept_Ancestor.descendant_concept_id)
-        .group_by(Concept.concept_id)
-    )
+    rows = ancestry_select(concept_ids, AncestryDirection.ANCESTORS).subquery()
+    return select(
+        rows.c[AncestryColumn.origin].label("concept_id"),
+        func.count(rows.c[AncestryColumn.other]).label("num_ancestors"),
+    ).group_by(rows.c[AncestryColumn.origin])
