@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Collection, Container, Iterable
 from dataclasses import replace
 
 from omop_alchemy.cdm.query import ConceptFilter
-from omop_alchemy.toolkit.core.concepts import AncestryColumn, AncestryDirection, ancestry_select
+from omop_alchemy.statements import Page
+from omop_alchemy.toolkit.core.concepts import (
+    AncestryColumn,
+    AncestryDirection,
+    ConceptSetItem,
+    ancestry_page,
+    ancestry_select,
+    concept_set_page,
+)
 
 from ...extensions.relationship_classification import (
     HierarchyDirection,
@@ -494,6 +502,121 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         return self._scoped_ancestry(
             starts, direction, concept_filter, max_levels, include_self=include_self
         )
+
+    def ancestry_page(
+        self,
+        concept_id: int,
+        direction: HierarchyDirection = HierarchyDirection.UP,
+        *,
+        limit: int,
+        offset: int = 0,
+        concept_filter: ConceptFilter | None = None,
+        max_levels: int | None = None,
+        include_self: bool = False,
+    ) -> Page[tuple[int, AncestryLevels]]:
+        """
+        Read one page of the ancestors or descendants of a concept, with the total.
+
+        Reads ``omop_alchemy.toolkit.core.concepts.ancestry_page``. The concepts are those
+        :meth:`ohdsi_ancestry` reads, ordered by the fewest levels of separation, then by
+        concept_id. concept_filter applies before paging, so the total counts only the
+        concepts it selects.
+
+        Parameters
+        ----------
+        concept_id : int
+            The concept to start from.
+        direction : HierarchyDirection
+            ``UP`` reads ancestors and ``DOWN`` descendants.
+        limit : int
+            The most concepts in the page, at least 1.
+        offset : int
+            The concepts skipped before the page, at least 0.
+        concept_filter : ConceptFilter, optional
+            Report only the concepts it selects.
+        max_levels : int, optional
+            Read only the concepts at most this many levels away, by the fewest levels of
+            separation, at least 0.
+        include_self : bool
+            Read the row from the concept to itself.
+
+        Returns
+        -------
+        Page[tuple[int, AncestryLevels]]
+            Each concept reached with its levels of separation, and the total.
+
+        Raises
+        ------
+        UnknownConceptError
+            If the concept does not exist.
+        ValueError
+            If limit is below 1, offset below 0 or max_levels below 0.
+        """
+        self.require_concepts([concept_id])
+        with self.session_factory() as session:
+            found = ancestry_page(
+                session,
+                concept_id,
+                self._ancestry_direction(direction),
+                limit=limit,
+                offset=offset,
+                max_levels=max_levels,
+                concept_filter=concept_filter,
+                include_self=include_self,
+            )
+        return Page(
+            [(other, AncestryLevels(fewest, most)) for _, other, fewest, most in found.rows],
+            found.total,
+        )
+
+    def concept_set_page(
+        self,
+        items: Collection[ConceptSetItem],
+        *,
+        limit: int,
+        offset: int = 0,
+        concept_filter: ConceptFilter | None = None,
+    ) -> Page[int]:
+        """
+        Resolve a concept set expression to one page of its members, with the total.
+
+        Reads ``omop_alchemy.toolkit.core.concepts.concept_set_page``. The members are
+        ``(expanded(included) - expanded(excluded)) | listed``, where an item expands to its
+        concept, its stored descendants when it includes descendants and the concepts that
+        map to those when it includes mapped, and listed holds the concepts of the included
+        items without descendants. An exclusion therefore never removes a listed concept,
+        whereas ATLAS removes it. The members are ordered by concept_id, and concept_filter
+        applies before paging.
+
+        Parameters
+        ----------
+        items : Collection[ConceptSetItem]
+            The items of the expression.
+        limit : int
+            The most members in the page, at least 1.
+        offset : int
+            The members skipped before the page, at least 0.
+        concept_filter : ConceptFilter, optional
+            Keep only the members it selects, listed ones included.
+
+        Returns
+        -------
+        Page[int]
+            The member concept_ids of the page, and the total.
+
+        Raises
+        ------
+        UnknownConceptError
+            If the concept of an item does not exist.
+        ValueError
+            If limit is below 1 or offset below 0.
+        """
+        self.require_concepts(item.concept_id for item in items)
+        with self.session_factory() as session:
+            found = concept_set_page(
+                session, items, limit=limit, offset=offset, concept_filter=concept_filter
+            )
+        return Page([concept_id for (concept_id,) in found.rows], found.total)
 
     @staticmethod
     def _check_max_levels(max_levels: int | None) -> None:

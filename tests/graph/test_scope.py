@@ -9,6 +9,7 @@ from fixtures.filler_cdm import HOLDER, NON_STANDARD_FILLER, STANDARD_PARENT, fi
 from fixtures.hierarchy_cdm import CANCER, DISEASE, LUNG_CANCER, SMOKING_RELATED, hierarchy_cdm
 from omop_alchemy.cdm.model.vocabulary import Concept
 from omop_alchemy.cdm.query import ConceptFilter
+from omop_alchemy.toolkit.core.concepts import ConceptSetItem
 
 from omop_graph.extensions.relationship_classification import HierarchyDirection
 from omop_graph.graph.kg import KnowledgeGraph
@@ -37,10 +38,16 @@ SCOPED_CALLS: dict[str, Callable[[KnowledgeGraph, ConceptFilter], object]] = {
         LUNG_CANCER, CANCER, concept_filter=scope
     ),
     "concept_counts": lambda kg, scope: kg.concept_counts(scope),
+    "concept_set_page": lambda kg, scope: kg.concept_set_page(
+        (ConceptSetItem(DISEASE, include_descendants=True),), limit=10, concept_filter=scope
+    ),
     "concept_lookup": lambda kg, scope: kg.concept_lookup(
         "cancer", LabelMatchKind.EXACT, concept_filter=scope
     ),
     "ancestors": lambda kg, scope: kg.ancestors(LUNG_CANCER, concept_filter=scope),
+    "ancestry_page": lambda kg, scope: kg.ancestry_page(
+        LUNG_CANCER, limit=10, concept_filter=scope
+    ),
     "children": lambda kg, scope: kg.children(CANCER, concept_filter=scope),
     "descendants": lambda kg, scope: kg.descendants(CANCER, concept_filter=scope),
     "entailed_relationships": lambda kg, scope: kg.entailed_relationships(

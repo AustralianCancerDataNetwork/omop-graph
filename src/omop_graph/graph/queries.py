@@ -25,6 +25,7 @@ from omop_alchemy.cdm.model import InvalidReasonFlag, normalised_flag_expr
 from omop_alchemy.cdm.model.vocabulary import (
     Concept,
     Concept_Ancestor,
+    Concept_Class,
     Concept_Relationship,
     Concept_Synonym,
     Domain,
@@ -977,6 +978,11 @@ def q_domain_ids() -> Select:
 def q_vocabulary_ids() -> Select:
     """Query the vocabulary_ids of the vocabulary table."""
     return select(Vocabulary.vocabulary_id)
+
+
+def q_concept_class_ids() -> Select:
+    """Query the concept_class_ids of the concept_class table."""
+    return select(Concept_Class.concept_class_id)
 
 
 def q_concept_num_ancestors(concept_ids: tuple[int, ...]) -> Select:
