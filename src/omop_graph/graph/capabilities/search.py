@@ -15,6 +15,7 @@ from omop_alchemy.cdm.query import ConceptFilter
 from ..model.matches import LabelMatch, LabelMatchKind
 from ..model.scope import ALL_CONCEPTS, limited, restricted_to_ids
 from ..queries import (
+    q_concept_class_ids,
     q_concept_name_fulltext,
     q_concept_name_ilike,
     q_concept_name_match,
@@ -207,7 +208,9 @@ class SearchMixin(EnumerationMixin):
 
     def check_concept_filter(self, concept_filter: ConceptFilter) -> None:
         """
-        Check that the domains and vocabularies of a concept filter exist.
+        Check that the domains, vocabularies and concept classes of a concept filter exist.
+
+        Included and excluded values are both checked against their vocabulary tables.
 
         Parameters
         ----------
@@ -217,22 +220,30 @@ class SearchMixin(EnumerationMixin):
         Raises
         ------
         ValueError
-            If a domain or vocabulary is not in the vocabulary tables.
+            If a domain, vocabulary or concept class is not in its vocabulary table.
         """
-        if concept_filter.domains is not None:
-            invalid = [d for d in concept_filter.domains if d not in self._valid_domains]
+        checks = (
+            (
+                "domain",
+                (concept_filter.domains, concept_filter.excluded_domains),
+                self._valid_domains,
+            ),
+            (
+                "vocabulary",
+                (concept_filter.vocabularies, concept_filter.excluded_vocabularies),
+                self._valid_vocabularies,
+            ),
+            (
+                "concept class",
+                (concept_filter.concept_classes, concept_filter.excluded_concept_classes),
+                self._valid_concept_classes,
+            ),
+        )
+        for kind, value_sets, valid in checks:
+            invalid = sorted({v for values in value_sets for v in values or () if v not in valid})
             if invalid:
                 raise ValueError(
-                    f"Invalid domain constraint(s): {invalid}. "
-                    f"Available domains: {sorted(self._valid_domains)}"
-                )
-
-        if concept_filter.vocabularies is not None:
-            invalid = [v for v in concept_filter.vocabularies if v not in self._valid_vocabularies]
-            if invalid:
-                raise ValueError(
-                    f"Invalid vocabulary constraint(s): {invalid}. "
-                    f"Available vocabularies: {sorted(self._valid_vocabularies)}"
+                    f"Invalid {kind} constraint(s): {invalid}. Available: {sorted(valid)}"
                 )
 
     @functools.cached_property
@@ -246,3 +257,9 @@ class SearchMixin(EnumerationMixin):
         with self.session_factory() as session:
             rows = session.execute(q_vocabulary_ids()).all()
         return frozenset(row.vocabulary_id for row in rows)
+
+    @functools.cached_property
+    def _valid_concept_classes(self) -> frozenset[str]:
+        with self.session_factory() as session:
+            rows = session.execute(q_concept_class_ids()).all()
+        return frozenset(row.concept_class_id for row in rows)

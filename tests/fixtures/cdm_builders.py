@@ -10,6 +10,7 @@ from typing import Any, cast
 import sqlalchemy as sa
 from omop_alchemy.cdm.model.vocabulary.concept import Concept
 from omop_alchemy.cdm.model.vocabulary.concept_ancestor import Concept_Ancestor
+from omop_alchemy.cdm.model.vocabulary.concept_class import Concept_Class
 from omop_alchemy.cdm.model.vocabulary.concept_relationship import Concept_Relationship
 from omop_alchemy.cdm.model.vocabulary.concept_synonym import Concept_Synonym
 from omop_alchemy.cdm.model.vocabulary.domain import Domain
@@ -179,6 +180,7 @@ def is_a_classification() -> list:
 CDM_MODELS: tuple[type[Base], ...] = (
     Concept,
     Concept_Ancestor,
+    Concept_Class,
     Concept_Relationship,
     Concept_Synonym,
     Domain,
