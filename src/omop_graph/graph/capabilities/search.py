@@ -210,7 +210,8 @@ class SearchMixin(EnumerationMixin):
         """
         Check that the domains, vocabularies and concept classes of a concept filter exist.
 
-        Included and excluded values are both checked against their vocabulary tables.
+        Included and excluded values are both checked against their vocabulary tables, and
+        a table is read only when the filter sets values of its kind.
 
         Parameters
         ----------
@@ -226,21 +227,25 @@ class SearchMixin(EnumerationMixin):
             (
                 "domain",
                 (concept_filter.domains, concept_filter.excluded_domains),
-                self._valid_domains,
+                lambda: self._valid_domains,
             ),
             (
                 "vocabulary",
                 (concept_filter.vocabularies, concept_filter.excluded_vocabularies),
-                self._valid_vocabularies,
+                lambda: self._valid_vocabularies,
             ),
             (
                 "concept class",
                 (concept_filter.concept_classes, concept_filter.excluded_concept_classes),
-                self._valid_concept_classes,
+                lambda: self._valid_concept_classes,
             ),
         )
-        for kind, value_sets, valid in checks:
-            invalid = sorted({v for values in value_sets for v in values or () if v not in valid})
+        for kind, value_sets, read_valid in checks:
+            requested = {value for values in value_sets for value in values or ()}
+            if not requested:
+                continue
+            valid = read_valid()
+            invalid = sorted(requested - valid)
             if invalid:
                 raise ValueError(
                     f"Invalid {kind} constraint(s): {invalid}. Available: {sorted(valid)}"
