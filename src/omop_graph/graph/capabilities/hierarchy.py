@@ -8,6 +8,7 @@ from collections.abc import Callable, Container, Iterable
 from dataclasses import replace
 
 from omop_alchemy.cdm.query import ConceptFilter
+from omop_alchemy.toolkit.core.concepts import AncestryColumn, AncestryDirection, ancestry_select
 
 from ...extensions.relationship_classification import (
     HierarchyDirection,
@@ -37,10 +38,7 @@ from ..model.scope import (
 from ..queries import (
     q_closure,
     q_concept_num_ancestors,
-    q_concept_potential_ancestor,
-    q_concept_potential_ancestors_batch,
     q_entities,
-    q_ohdsi_ancestry,
 )
 from .concepts import ConceptsMixin
 from .edges import EdgesMixin
@@ -272,7 +270,9 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             If True, a concept_id that is not standard stands in for each standard
             concept_id it maps to, see :meth:`standardise`.
         max_levels : int, optional
-            Find at most this many levels away.
+            Find at most this many levels away. 0 finds, in ``TABLE`` mode, the concept_ids
+            at level 0, such as a branded drug under its clinical drug, and in ``WALK`` mode
+            nothing.
 
         Returns
         -------
@@ -284,12 +284,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         UnknownConceptError
             If a requested concept_id does not exist.
         ValueError
-            If max_levels is below 1.
+            If max_levels is below 0.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        if max_levels is not None and max_levels < 1:
-            raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
+        self._check_max_levels(max_levels)
 
         def read(ids: tuple[int, ...]) -> dict[int, frozenset[int]]:
             if closure_mode is ClosureMode.WALK:
@@ -298,7 +297,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             return {
                 origin: frozenset(found)
                 for origin, found in self._scoped_ancestry(
-                    ids, direction, concept_filter, max_levels
+                    ids, direction, concept_filter, max_levels, include_self=False
                 ).items()
             }
 
@@ -377,7 +376,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             never continues from a concept_id that is not active, as ``concept_ancestor``
             does. ``ConceptFilter()`` continues from every concept_id.
         max_levels : int, optional
-            Follow at most this many edges in a row.
+            Follow at most this many edges in a row, so 0 reaches nothing.
 
         Returns
         -------
@@ -390,7 +389,7 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         UnknownConceptError
             If a requested concept_id does not exist.
         ValueError
-            If max_levels is below 1.
+            If max_levels is below 0.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
@@ -411,9 +410,10 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
     ) -> dict[int, frozenset[int]]:
         """Walk as :meth:`closure` does, without checking that the concept_ids exist."""
         starts = tuple(dict.fromkeys(concept_ids))
-        if max_levels is not None and max_levels < 1:
-            raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
+        self._check_max_levels(max_levels)
         reached: dict[int, set[int]] = {concept_id: set() for concept_id in starts}
+        if max_levels == 0:
+            return {concept_id: frozenset() for concept_id in starts}
         followed = self.selected_relationships(edge_filter)
         if not followed:
             logger.debug(
@@ -444,9 +444,12 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         direction: HierarchyDirection = HierarchyDirection.UP,
         concept_filter: ConceptFilter | None = None,
         max_levels: int | None = None,
+        include_self: bool = False,
     ) -> dict[int, dict[int, AncestryLevels]]:
         """
         Read the ancestors or descendants of each concept from the ``concept_ancestor`` table.
+
+        Reads ``omop_alchemy.toolkit.core.concepts.ancestry_select``.
 
         This is the ancestry OHDSI builds, which is wider than :meth:`closure`. Besides
         ``Is a`` it follows every relationship flagged as defining ancestry, such as the
@@ -467,26 +470,45 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             A concept it excludes is dropped from the result and logged at debug level.
         max_levels : int, optional
             Read only the concepts at most this many levels away, by the fewest levels of
-            separation.
+            separation. 0 reads level 0, such as a branded drug under its clinical drug.
+        include_self : bool
+            Read the row from a concept to itself, which only standard and classification
+            concepts have, at level 0.
 
         Returns
         -------
         dict[int, dict[int, AncestryLevels]]
             Every requested concept mapped to the concepts it reaches, each with the fewest
-            and most levels of separation. A concept never reaches itself.
+            and most levels of separation. A concept reaches itself only with include_self.
 
         Raises
         ------
         UnknownConceptError
             If a requested concept does not exist.
         ValueError
-            If max_levels is below 1.
+            If max_levels is below 0.
         """
         starts = tuple(dict.fromkeys(concept_ids))
         self.require_concepts(starts)
-        if max_levels is not None and max_levels < 1:
-            raise ValueError(f"max_levels must be at least 1, got {max_levels}.")
-        return self._scoped_ancestry(starts, direction, concept_filter, max_levels)
+        self._check_max_levels(max_levels)
+        return self._scoped_ancestry(
+            starts, direction, concept_filter, max_levels, include_self=include_self
+        )
+
+    @staticmethod
+    def _check_max_levels(max_levels: int | None) -> None:
+        """Refuse a max_levels below 0."""
+        if max_levels is not None and max_levels < 0:
+            raise ValueError(f"max_levels must be at least 0, got {max_levels}.")
+
+    @staticmethod
+    def _ancestry_direction(direction: HierarchyDirection) -> AncestryDirection:
+        """The omop-alchemy direction that reads what direction reaches."""
+        return (
+            AncestryDirection.ANCESTORS
+            if direction is HierarchyDirection.UP
+            else AncestryDirection.DESCENDANTS
+        )
 
     def _scoped_ancestry(
         self,
@@ -494,9 +516,11 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         direction: HierarchyDirection,
         concept_filter: ConceptFilter | None,
         max_levels: int | None,
+        *,
+        include_self: bool,
     ) -> dict[int, dict[int, AncestryLevels]]:
         """Read the table as :meth:`ohdsi_ancestry` does, for concept_ids that exist."""
-        reached = self._ohdsi_ancestry(concept_ids, direction, max_levels)
+        reached = self._ohdsi_ancestry(concept_ids, direction, max_levels, include_self)
         if no_rows := [origin for origin, found in reached.items() if not found]:
             logger.debug(
                 "concept_ancestor has no rows for these, as for any non-standard concept: %s.",
@@ -520,16 +544,21 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         self,
         concept_ids: tuple[int, ...],
         direction: HierarchyDirection,
-        max_levels: int | None = None,
+        max_levels: int | None,
+        include_self: bool,
     ) -> dict[int, dict[int, AncestryLevels]]:
         """Read the table as :meth:`ohdsi_ancestry` does, for concepts that exist, without a scope."""
         reached: dict[int, dict[int, AncestryLevels]] = {
             concept_id: {} for concept_id in concept_ids
         }
+        stmt = ancestry_select(
+            concept_ids,
+            self._ancestry_direction(direction),
+            max_levels=max_levels,
+            include_self=include_self,
+        )
         with self.session_factory() as session:
-            for origin, other, fewest, most in session.execute(
-                q_ohdsi_ancestry(concept_ids, direction, max_levels)
-            ):
+            for origin, other, fewest, most in session.execute(stmt):
                 reached[origin][other] = AncestryLevels(fewest, most)
         return reached
 
@@ -762,12 +791,14 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         with self.session_factory() as session:
             return set(session.execute(stmt).scalars())
 
-    def get_potential_ancestor(self, child_id: int, parent_id: int) -> AncestorMatch | None:
+    def get_potential_ancestor(
+        self, child_id: int, parent_id: int, include_self: bool = False
+    ) -> AncestorMatch | None:
         """
         Check if a concept_id is an ancestor of another in ``concept_ancestor``.
 
-        A concept_id is never its own ancestor. Level 0 between different concept_ids counts,
-        as it does in :meth:`ohdsi_ancestry`.
+        Level 0 between different concept_ids counts, as it does in :meth:`ohdsi_ancestry`.
+        Reads ``omop_alchemy.toolkit.core.concepts.ancestry_select``.
 
         Parameters
         ----------
@@ -775,63 +806,62 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
             The descendant concept_id.
         parent_id : int
             The ancestor concept_id.
+        include_self : bool
+            Count a concept_id as its own ancestor when it has the row to itself, which
+            only standard and classification concepts have.
 
         Returns
         -------
         AncestorMatch | None
             The ancestry row, or None when parent_id is not an ancestor of child_id.
         """
-
-        with self.session_factory() as session:
-            row = session.execute(q_concept_potential_ancestor(child_id, parent_id)).first()
-
-        if row is None:
-            return None
-        return AncestorMatch(
-            ancestor_concept_id=row.ancestor_concept_id,
-            descendant_concept_id=row.descendant_concept_id,
-            min_levels_of_separation=row.min_levels_of_separation,
+        return (
+            self.get_potential_ancestors_batch((child_id,), (parent_id,), include_self)
+            .get(child_id, {})
+            .get(parent_id)
         )
 
     def get_potential_ancestors_batch(
         self,
         child_ids: tuple[int, ...],
         parent_ids: tuple[int, ...],
+        include_self: bool = False,
     ) -> dict[int, dict[int, AncestorMatch]]:
         """Check which candidate parents are ancestors of one or more children.
 
-        A concept_id is never its own ancestor. Level 0 between different concept_ids counts,
-        as it does in :meth:`ohdsi_ancestry`.
+        Level 0 between different concept_ids counts, as it does in :meth:`ohdsi_ancestry`.
+        Reads ``omop_alchemy.toolkit.core.concepts.ancestry_select``.
 
         Parameters
         ----------
         child_ids : tuple of int
-            A tuple of descendant concept_ids for batch mode.
+            The descendant concept_ids.
         parent_ids : tuple of int
             Candidate ancestor concept_ids to check.
+        include_self : bool
+            Count a concept_id as its own ancestor when it has the row to itself, which
+            only standard and classification concepts have.
 
         Returns
         -------
-        Dict[int, Dict[int, AncestorMatch]]
-            When child_id is tuple: maps child_id -> {ancestor_concept_id -> AncestorMatch}.
+        dict[int, dict[int, AncestorMatch]]
+            Each child_id with an ancestor among parent_ids mapped to
+            {ancestor_concept_id: AncestorMatch}.
         """
         if not parent_ids:
             return {}
-
-        with self.session_factory() as session:
-            rows = list(
-                session.execute(
-                    q_concept_potential_ancestors_batch(tuple(child_ids), tuple(parent_ids))
-                )
-            )
-
+        stmt = ancestry_select(
+            child_ids, AncestryDirection.ANCESTORS, others=parent_ids, include_self=include_self
+        )
         result: dict[int, dict[int, AncestorMatch]] = defaultdict(dict)
-        for row in rows:
-            result[row.descendant_concept_id][row.ancestor_concept_id] = AncestorMatch(
-                ancestor_concept_id=row.ancestor_concept_id,
-                descendant_concept_id=row.descendant_concept_id,
-                min_levels_of_separation=row.min_levels_of_separation,
-            )
+        with self.session_factory() as session:
+            for row in session.execute(stmt).mappings():
+                child, parent = row[AncestryColumn.origin], row[AncestryColumn.other]
+                result[child][parent] = AncestorMatch(
+                    ancestor_concept_id=parent,
+                    descendant_concept_id=child,
+                    min_levels_of_separation=row[AncestryColumn.min_levels_of_separation],
+                )
         return result
 
     def get_num_ancestors(self, concept_ids: tuple[int, ...]) -> dict[int, int]:
@@ -839,7 +869,8 @@ class HierarchyMixin(EdgesMixin, ConceptsMixin):
         Count the ancestors of each concept_id in ``concept_ancestor``.
 
         A concept_id is never its own ancestor. Level 0 between different concept_ids counts,
-        as it does in :meth:`ohdsi_ancestry`.
+        as it does in :meth:`ohdsi_ancestry`. Reads
+        ``omop_alchemy.toolkit.core.concepts.ancestry_select``.
 
         Parameters
         ----------

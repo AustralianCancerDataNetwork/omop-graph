@@ -81,9 +81,19 @@ def test_max_levels_reads_only_the_rows_within_that_many_levels(kg) -> None:
     }
 
 
-def test_max_levels_below_one_is_refused(kg) -> None:
+def test_max_levels_below_zero_is_refused(kg) -> None:
     with pytest.raises(ValueError, match="max_levels"):
-        kg.ohdsi_ancestry([LUNG_CANCER], max_levels=0)
+        kg.ohdsi_ancestry([LUNG_CANCER], max_levels=-1)
+
+
+def test_max_levels_zero_reads_only_level_zero(kg) -> None:
+    assert kg.ohdsi_ancestry([LUNG_CANCER], max_levels=0)[LUNG_CANCER] == {}
+
+
+def test_include_self_reads_the_row_to_itself(kg) -> None:
+    assert kg.ohdsi_ancestry([LUNG_CANCER], include_self=True)[LUNG_CANCER][
+        LUNG_CANCER
+    ] == AncestryLevels(0, 0)
 
 
 def test_an_unknown_concept_is_refused(kg) -> None:

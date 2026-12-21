@@ -162,11 +162,16 @@ def test_max_levels_reads_the_table_by_the_fewest_levels(kg) -> None:
     assert kg.reach([LUNG_CANCER], UP, None, TABLE)[LUNG_CANCER] == TABLE_ANCESTORS
 
 
-def test_max_levels_below_one_is_refused(kg) -> None:
+def test_max_levels_below_zero_is_refused(kg) -> None:
     with pytest.raises(ValueError, match="max_levels"):
-        kg.closure([LUNG_CANCER], max_levels=0)
+        kg.closure([LUNG_CANCER], max_levels=-1)
     with pytest.raises(ValueError, match="max_levels"):
-        kg.reach([LUNG_CANCER], UP, max_levels=0)
+        kg.reach([LUNG_CANCER], UP, max_levels=-1)
+
+
+def test_max_levels_zero_reaches_only_level_zero(kg) -> None:
+    assert kg.closure([LUNG_CANCER], max_levels=0)[LUNG_CANCER] == frozenset()
+    assert kg.reach([LUNG_CANCER], UP, None, TABLE, max_levels=0)[LUNG_CANCER] == frozenset()
 
 
 def test_a_start_that_is_not_standard_stands_in_for_its_standard_concepts_going_down(kg) -> None:

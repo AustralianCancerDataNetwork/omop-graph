@@ -117,6 +117,8 @@ One rule decides which source a method reads:
 * A method where you choose the relationship (`roots`, `leaves`, `singletons`) takes both. `TABLE` with an `edge_filter` is refused.
 * `closure`, `find_shortest_paths`, `find_standard_paths`, `edges` and entailment take only an `EdgeFilter` and always walk, since the table has no edges or paths.
 
+The table is read through omop-alchemy's `ancestry_select`. A concept is never reported as its own ancestor or descendant, except by `ohdsi_ancestry`, `get_potential_ancestor` and `get_potential_ancestors_batch` with `include_self=True`, which read the row from a concept to itself that only standard and classification concepts have. `max_levels=0` reads the rows at level 0 between different concepts, such as a branded drug under its clinical drug, and a walk of 0 edges reaches nothing.
+
 The [OAK adapter](../oaklib/interface.md) reads the table for `ancestors` and `descendants` when no predicates are given, and calls `closure` with the edges of the predicates when they are.
 
 OHDSI builds `concept_ancestor` from every relationship that the `relationship` table flags as defining ancestry. It follows only valid relationships between active concepts, and passes through a concept that is valid but not standard. It then adds the ATC classes of drugs with steps of its own. So besides `Is a` the table holds the drug product structure (`Has marketed form`, `Constitutes`), therapeutic links (`May be treated by`), SPL labels and panels. The `closure` walk with the default `through` follows the same rule for the `Is a` edges only, so a concept that is reachable only through a deprecated one is not reached.

@@ -40,7 +40,7 @@ def test_get_potential_ancestors_batch_empty_parent_ids_returns_empty_dict(
     assert matches == {}
 
 
-def test_level_0_between_different_concepts_counts_as_ancestry_and_a_concept_is_never_its_own() -> (
+def test_level_0_between_different_concepts_counts_and_a_concept_is_its_own_only_with_include_self() -> (
     None
 ):
     clinical_drug, branded_drug, ingredient = 740, 741, 742
@@ -62,6 +62,15 @@ def test_level_0_between_different_concepts_counts_as_ancestry_and_a_concept_is_
         assert match is not None
         assert match.min_levels_of_separation == 0
         assert kg.get_potential_ancestor(clinical_drug, clinical_drug) is None
+        own = kg.get_potential_ancestor(clinical_drug, clinical_drug, include_self=True)
+        assert own is not None
+        assert own.min_levels_of_separation == 0
+        assert kg.get_potential_ancestors_batch(
+            (branded_drug,), (branded_drug, clinical_drug), include_self=True
+        )[branded_drug].keys() == {branded_drug, clinical_drug}
+        assert kg.ohdsi_ancestry([branded_drug], max_levels=0)[branded_drug].keys() == {
+            clinical_drug
+        }
         assert kg.get_potential_ancestors_batch((branded_drug,), (clinical_drug, ingredient))[
             branded_drug
         ].keys() == {clinical_drug, ingredient}
